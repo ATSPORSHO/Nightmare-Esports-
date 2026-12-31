@@ -211,11 +211,13 @@ export function StandingsScene({ state, mode, theme, title }) {
   )
 }
 
-/** 6. MVP list — same cards as the A4 MVP page (top 5 players by kills). */
+/** 6. MVP list — same cards as the A4 MVP page (up to 6 players by kills, so a 6-man roster fits). */
 export function MvpScene({ state, theme }) {
   const th = themeOf(theme)
   const info = state?.info || {}
-  const list = mvpList(state).filter((p) => p.total > 0).slice(0, 5)
+  const list = mvpList(state).filter((p) => p.total > 0).slice(0, 6)
+  const cardW = list.length > 5 ? 40 : 50
+  const step = list.length > 5 ? 45 : 55
   const sub = [state?.group, 'MVP list', info.match && `Match ${info.match}`, info.map].filter(Boolean).join('  ·  ')
   return (
     <A4Frame th={th}>
@@ -223,7 +225,7 @@ export function MvpScene({ state, theme }) {
       <div style={{ position: 'absolute', left: '12mm', right: '12mm', top: '38mm', bottom: '22mm' }}>
         <div style={{ position: 'relative', width: '270mm', height: '100%', margin: '0 auto' }}>
           {list.map((x, i) => (
-            <div key={x.key} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '50mm', transform: `translateX(${i * 55}mm)`, transition: 'transform .8s cubic-bezier(.22,1,.36,1)', display: 'flex', flexDirection: 'column', background: 'rgba(0,0,0,.55)', border: `0.5mm solid ${th.line}`, overflow: 'hidden' }}>
+            <div key={x.key} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${cardW}mm`, transform: `translateX(${i * step}mm)`, transition: 'transform .8s cubic-bezier(.22,1,.36,1)', display: 'flex', flexDirection: 'column', background: 'rgba(0,0,0,.55)', border: `0.5mm solid ${th.line}`, overflow: 'hidden' }}>
               <div style={{ position: 'relative', flex: 1, minHeight: 0, background: `linear-gradient(180deg, ${th.block}, rgba(0,0,0,.6))` }}>
                 {x.photo
                   ? <img src={x.photo} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center top' }} />
