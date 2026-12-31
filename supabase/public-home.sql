@@ -20,8 +20,11 @@ create view public.public_roster with (security_invoker = false) as
          case when public.guest_ok() or auth.uid() is not null then p.game_uid end as game_uid
   from public.profiles p
   where p.role = 'player'
-    and (auth.uid() is not null
-         or exists (select 1 from public.lineups l where l.id = p.lineup_id and l.is_public and l.active));
+    and (
+      p.lineup_id is null
+      or exists (select 1 from public.lineups l where l.id = p.lineup_id and l.is_public and l.active)
+      or (auth.uid() is not null and (public.is_staff() or p.lineup_id = public.my_lineup()))
+    );
 grant select on public.public_roster to anon, authenticated;
 
 select pg_notify('pgrst', 'reload schema');
