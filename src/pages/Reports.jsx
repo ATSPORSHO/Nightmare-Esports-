@@ -41,7 +41,7 @@ export default function Reports() {
       supabase.from('income').select('*').gte('received_on', from).lte('received_on', to).order('received_on'),
       supabase.from('training_sessions').select('*').gte('held_on', from).lte('held_on', to).order('held_on'),
       supabase.from('match_player_stats').select('match_id, player_id, kills, points, damage, assists, rating, survival_minutes'),
-      supabase.from('profiles').select('id, ign, full_name'),
+      supabase.from('profiles').select('id, ign, full_name, lineup_id, status'),
     ])
     // one lineup only? keep rows that belong to it (with a single lineup, rows without a lineup count as its own)
     const mine = (r) => lineupId === 'all' || r.lineup_id === lineupId || (single && !r.lineup_id)
@@ -71,15 +71,19 @@ export default function Reports() {
       p.games += 1
     })
     const per = (a, g) => (g ? a / g : 0)
-    const all = Object.entries(byPlayer)
-      .map(([id, v]) => {
-        const r = data.roster.find((x) => x.id === id)
-        return {
-          id, ign: r?.ign || r?.full_name || 'Player', games: v.games, kills: v.kills,
-          avg: per(v.kills, v.games), avgDamage: per(v.damage, v.games), avgAssists: per(v.assists, v.games),
-          avgRating: per(v.rating, v.rated), avgSurvival: per(v.survival, v.games),
-        }
-      })
+    const rowOf = (id, r, v = {}) => ({
+      id, ign: r?.ign || r?.full_name || 'Player', games: v.games || 0, kills: v.kills || 0,
+      avg: per(v.kills || 0, v.games || 0), avgDamage: per(v.damage || 0, v.games || 0), avgAssists: per(v.assists || 0, v.games || 0),
+      avgRating: per(v.rating || 0, v.rated || 0), avgSurvival: per(v.survival || 0, v.games || 0),
+    })
+    // show the full roster of the report scope (all 6 players), even when a player has no stats in this period
+    const scopedRoster = data.roster.filter((r) => r.status !== 'inactive' && (lineupId === 'all' || r.lineup_id === lineupId || (single && !r.lineup_id)))
+    const all = [
+      ...scopedRoster.map((r) => rowOf(r.id, r, byPlayer[r.id])),
+      ...Object.entries(byPlayer)
+        .filter(([id]) => !scopedRoster.some((r) => r.id === id))
+        .map(([id, v]) => rowOf(id, data.roster.find((x) => x.id === id), v)),
+    ]
     // Ranking score (0-100): Kills 30% · Damage 25% · Survival 15% · Assists 15% · Rating 15%
     // Each per-match average is compared with the best player's average (rating is already out of 100).
     const mx = (k) => Math.max(...all.map((p) => p[k]), 0)
@@ -89,7 +93,7 @@ export default function Reports() {
       p.score = 100 * (0.30 * rel(p.avg, 'avg') + 0.25 * rel(p.avgDamage, 'avgDamage') + 0.15 * rel(p.avgSurvival, 'avgSurvival')
         + 0.15 * rel(p.avgAssists, 'avgAssists') + 0.15 * Math.min(p.avgRating / 100, 1))
     })
-    const top = all.sort((a, b) => b.score - a.score || b.kills - a.kills).slice(0, 5)
+    const top = all.sort((a, b) => b.score - a.score || b.kills - a.kills)
 
     const n = data.matches.length
     const kills = sum(data.matches, 'kills')
