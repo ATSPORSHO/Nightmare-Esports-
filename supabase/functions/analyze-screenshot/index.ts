@@ -6,7 +6,7 @@
 // Deploy:  supabase functions deploy analyze-screenshot
 // Secret:  supabase secrets set GEMINI_API_KEY=your_key_here
 //          (get a free key at https://aistudio.google.com/apikey)
-// Optional: supabase secrets set GEMINI_MODEL=gemini-2.5-flash
+// Optional: supabase secrets set GEMINI_MODEL=gemini-3.5-flash-lite
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const cors = {
@@ -166,7 +166,7 @@ Deno.serve(async (req) => {
   if (!/^image\/(jpeg|jpg|png|webp)$/i.test(mime)) mime = 'image/jpeg'
   if (base64.length > 16_000_000) return json({ error: 'Image is too large. Please use an image under 10 MB.' }, 413)
 
-  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-2.5-flash'
+  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite'
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`
 
   let res: Response
