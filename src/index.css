@@ -64,7 +64,15 @@
 /* text on coloured (accent / red) buttons stays white in both themes */
 .bg-accent, .btn-primary, .btn-danger, .bg-red-600, .bg-red-500, .bg-red-600\/90 { --c-white: 255 255 255; }
 
-html, body, #root { min-height: 100%; }
+html, body, #root { min-height: 100%; max-width: 100%; overflow-x: hidden; }
+
+/* Mobile: 16px inputs stop iPhone/Safari from zooming the page when a field is tapped,
+   which is the main cause of the page looking broken on phones. */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px !important; }
+  .tbl { min-width: 0; }
+  img, video, canvas, svg { max-width: 100%; }
+}
 
 body {
   @apply bg-ink-950 font-sans text-slate-200 antialiased;

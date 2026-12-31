@@ -23,9 +23,9 @@ export function Notice({ children }) {
 export function Modal({ title, onClose, children, wide = false }) {
   // rendered on <body> so it always covers the whole screen (not just the card it was opened from)
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/70 p-2 backdrop-blur-sm sm:p-4" onMouseDown={onClose}>
       <div
-        className={`my-8 w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} rounded-2xl border border-ink-600 bg-ink-900 p-5 shadow-2xl`}
+        className={`my-4 w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} rounded-2xl border border-ink-600 bg-ink-900 p-4 shadow-2xl sm:my-8 sm:p-5`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -70,7 +70,7 @@ export function PageHeader({ title, subtitle, actions }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="font-display text-3xl font-bold text-white">{title}</h1>
+        <h1 className="font-display text-2xl font-bold text-white sm:text-3xl">{title}</h1>
         {subtitle && <p className="text-sm text-slate-400">{subtitle}</p>}
       </div>
       <div className="flex flex-wrap gap-2">{actions}</div>
