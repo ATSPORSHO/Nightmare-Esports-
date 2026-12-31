@@ -201,7 +201,14 @@ export default function Home() {
               </div>
             ) : (
               <div className={`grid gap-4 ${stats.perLineup.length > 1 ? 'lg:grid-cols-2' : ''}`}>
-                {stats.perLineup.map(({ l, players }) => (
+                {stats.perLineup.map(({ l, players }) => l.poster ? (
+                  <div key={l.id} className="mx-auto w-full max-w-[360px]">
+                    <AchievementBanner banner={l.poster} orgName={settings.team_name || 'Nightmare Esports'} orgLogo={settings.logo_url} footerTag="OFFICIAL LINEUP" />
+                    {dashOpen && <div className="mt-3 text-center">
+                      <button className="btn-ghost btn-sm border-red-700/60 px-5" onClick={() => navigate(`/lineup/${l.slug}`)}>View lineup <ArrowRight size={13} /></button>
+                    </div>}
+                  </div>
+                ) : (
                   <div key={l.id} className="relative overflow-hidden rounded-xl border border-red-700/70 bg-gradient-to-br from-red-950/60 via-ink-900 to-ink-950 p-4 shadow-[0_0_30px_-15px_rgba(200,16,46,.8)]">
                     {/* background picture fills the right half of the card and fades into the card */}
                     {l.banner_url && (
