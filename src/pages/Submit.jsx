@@ -3,6 +3,7 @@ import { Navigate, useParams } from 'react-router-dom'
 import { ImagePlus, X, CheckCircle2, RotateCw, Plus, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { useSettings } from '../context/SettingsContext'
 import { useData } from '../lib/hooks'
 import { timeAgo } from '../lib/format'
 import { readScreenshot, emptyPlayer, emptyImageResult } from '../lib/analyzeScreenshot'
@@ -54,6 +55,7 @@ export default function Submit() {
   const cfg = KINDS[param]
   const isPubg = cfg?.kind === 'pubg_screenshot'
   const { session } = useAuth()
+  const { settings } = useSettings()
   const input = useRef(null)
   const [files, setFiles] = useState([])
   const [note, setNote] = useState('')
@@ -75,12 +77,30 @@ export default function Submit() {
     ? supabase.from('match_schedule').select('*').order('match_date', { ascending: false }).order('match_time', { ascending: false })
     : Promise.resolve({ data: [] }), [param])
 
+  // sessions that already have a result submission are closed automatically
+  const closed = useData(() => isPubg
+    ? supabase.rpc('closed_schedules')
+    : Promise.resolve({ data: [] }), [param])
+
   const scheduleRows = schedule.data || []
-  const tournaments = useMemo(() => [...new Set(scheduleRows.map((r) => r.tournament).filter(Boolean))], [schedule.data])
-  const selectedTournament = tournament || tournaments[0] || OTHER
+  const closedIds = useMemo(() => new Set(closed.data || []), [closed.data])
+  const todayTeam = new Intl.DateTimeFormat('en-CA', { timeZone: settings.timezone }).format(new Date())
+  // only today's (running) and future matches are open for submission
+  const openRows = useMemo(
+    () => scheduleRows.filter((r) => r.match_date >= todayTeam && !closedIds.has(r.id)),
+    [schedule.data, closedIds, todayTeam]
+  )
+  const closedCount = useMemo(
+    () => scheduleRows.filter((r) => r.match_date >= todayTeam && closedIds.has(r.id)).length,
+    [schedule.data, closedIds, todayTeam]
+  )
+  const tournaments = useMemo(() => [...new Set(openRows.map((r) => r.tournament).filter(Boolean))], [openRows])
+  const selectedTournament = tournament === OTHER
+    ? OTHER
+    : (tournaments.includes(tournament) ? tournament : (tournaments[0] || OTHER))
   const sessions = useMemo(
-    () => scheduleRows.filter((r) => r.tournament === selectedTournament),
-    [schedule.data, selectedTournament]
+    () => openRows.filter((r) => r.tournament === selectedTournament),
+    [openRows, selectedTournament]
   )
   const selectedSchedule = sessions.find((s) => s.id === scheduleId) || sessions[0] || null
   const isManual = selectedTournament === OTHER
@@ -228,6 +248,7 @@ export default function Submit() {
     files.forEach((f) => { try { URL.revokeObjectURL(f.preview) } catch { /* ignore */ } })
     setFiles([]); setNote(''); setTotalMatches(''); setDone(true)
     mine.reload()
+    closed.reload()
   }
 
   const reading = files.some((f) => f.status === 'reading')
@@ -246,7 +267,7 @@ export default function Submit() {
                 </select>
               </Field>
               {!isManual ? (
-                <Field label="Session / match" hint="Matches come from the match schedule.">
+                <Field label="Session / match" hint="Today's and future matches only. Closed sessions are hidden.">
                   <select className="input" value={selectedSchedule?.id || ''} onChange={(e) => setScheduleId(e.target.value)}>
                     {sessions.map((s) => <option key={s.id} value={s.id}>{fmtSchedule(s)}</option>)}
                   </select>
@@ -267,7 +288,14 @@ export default function Submit() {
             </div>
             {schedule.loading && <div className="mt-3 text-xs text-slate-500">Loading schedule…</div>}
             {!schedule.loading && !tournaments.length && (
-              <div className="mt-3 text-xs text-slate-500">No matches are in the schedule yet. Choose “Other / not in schedule” and type the names.</div>
+              <div className="mt-3 text-xs text-slate-500">
+                {scheduleRows.length
+                  ? 'No open sessions right now. Past matches and closed sessions are hidden. Choose “Other / not in schedule” and type the names.'
+                  : 'No matches are in the schedule yet. Choose “Other / not in schedule” and type the names.'}
+              </div>
+            )}
+            {!schedule.loading && closedCount > 0 && (
+              <div className="mt-2 text-xs text-slate-500">{closedCount} session{closedCount === 1 ? '' : 's'} closed automatically (results already submitted).</div>
             )}
           </Card>
         )}
