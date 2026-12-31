@@ -58,22 +58,22 @@ export default function Layout() {
           backgroundSize: 'cover', backgroundPosition: 'center',
         } : undefined}
       >
-        <div className="flex h-[72px] items-center gap-3 px-4">
-          <button className="rounded p-2 text-slate-300 hover:bg-ink-700 lg:hidden" onClick={() => setOpen(!open)}>
+        <div className="flex h-[72px] items-center gap-2 px-3 sm:gap-3 sm:px-4">
+          <button className="shrink-0 rounded p-2 text-slate-300 hover:bg-ink-700 lg:hidden" onClick={() => setOpen(!open)}>
             {open ? <X size={20} /> : <Menu size={20} />}
           </button>
-          <Link to="/" className="flex items-center gap-3">
+          <Link to="/" className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 lg:flex-none">
             {settings.logo_url
-              ? <img src={settings.logo_url} alt="" className="h-11 w-11 rounded-lg object-contain" />
-              : <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-accent/30 font-display text-xl font-bold text-white">{settings.team_name[0]}</span>}
-            <span className="font-display text-lg font-extrabold uppercase tracking-[0.14em] text-white">{settings.team_name}</span>
+              ? <img src={settings.logo_url} alt="" className="h-9 w-9 shrink-0 rounded-lg object-contain sm:h-11 sm:w-11" />
+              : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/30 font-display text-lg font-bold text-white sm:h-11 sm:w-11 sm:text-xl">{settings.team_name[0]}</span>}
+            <span className="truncate font-display text-sm font-extrabold uppercase tracking-[0.1em] text-white sm:text-lg sm:tracking-[0.14em]">{settings.team_name}</span>
           </Link>
           <div className="mx-4 hidden border-l border-ink-600 pl-4 md:block">
             <div className="font-display text-sm font-bold uppercase leading-tight tracking-[0.08em] text-white">{settings.app_title}</div>
             <div className="mt-0.5 text-[11px] tracking-wide text-slate-400">{settings.app_subtitle}</div>
           </div>
 
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
             <ThemeSwitch />
             <div className="hidden items-center gap-2 rounded-lg border border-ink-600 bg-ink-900/70 px-3 py-1.5 text-[11px] text-slate-300 sm:flex">
               <Clock size={14} className="text-accent" />
@@ -121,7 +121,7 @@ export default function Layout() {
       <div className="flex">
         {/* ---------- sidebar ---------- */}
         <aside
-          className={`no-print ${open ? 'block' : 'hidden'} fixed inset-x-0 top-[72px] z-30 border-b border-ink-700 bg-ink-900 p-3 lg:static lg:block lg:min-h-[calc(100vh-72px)] lg:w-56 lg:shrink-0 lg:border-b-0 lg:border-r lg:bg-ink-900/60`}
+          className={`no-print ${open ? 'block' : 'hidden'} fixed inset-x-0 top-[72px] z-30 max-h-[calc(100vh-72px)] overflow-y-auto border-b border-ink-700 bg-ink-900 p-3 lg:static lg:block lg:max-h-none lg:min-h-[calc(100vh-72px)] lg:w-56 lg:shrink-0 lg:overflow-visible lg:border-b-0 lg:border-r lg:bg-ink-900/60`}
         >
           <nav className="flex flex-col gap-1">
             {nav.map((n) => (
@@ -151,7 +151,7 @@ export default function Layout() {
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 p-4 lg:p-6">
+        <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-6">
           <Outlet />
         </main>
       </div>
