@@ -26,6 +26,7 @@ Read ONLY the player rows inside that table. Ignore adverts, banners, logos, but
 Rules:
 - position: placement number before the slash in the heading ("#3 /15" -> 3).
 - total_teams: number after the slash ("#3 /15" -> 15).
+- total_kills: the team total kills. Add up the Eliminations column of all player rows.
 - mode: the mode line below the heading, if present (for example "Ranked Classic Mode (TPP) - Squad - Erangel").
 - map: map name from the mode line, if present (for example Erangel, Ronda, Miramar).
 - players: one object per player row, top to bottom.
@@ -44,6 +45,7 @@ const SCHEMA = {
   properties: {
     position: { type: 'INTEGER' },
     total_teams: { type: 'INTEGER' },
+    total_kills: { type: 'INTEGER' },
     mode: { type: 'STRING' },
     map: { type: 'STRING' },
     players: {
@@ -115,9 +117,15 @@ function normalize(raw: any) {
     })
     .filter((p: any) => p.name)
 
+  const kills = typeof raw?.total_kills === 'number' || typeof raw?.total_kills === 'string'
+    ? toInt(raw.total_kills)
+    : 0
+  const killSum = players.reduce((sum: number, p: any) => sum + toInt(p.eliminations), 0)
+
   return {
     position: position || null,
     total_teams: total || null,
+    total_kills: kills || killSum || null,
     mode: cleanText(raw?.mode),
     map: cleanText(raw?.map),
     players,
