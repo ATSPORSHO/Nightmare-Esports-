@@ -27,6 +27,7 @@ export default function WhatsAppAdmin() {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const [result, setResult] = useState(null)
+  const [conn, setConn] = useState(null)
 
   const chosen = useMemo(() => {
     const ids = Object.keys(picked).filter((k) => picked[k])
@@ -105,8 +106,18 @@ export default function WhatsAppAdmin() {
 
   const sendTest = () => {
     if (!message.trim()) return setErr('Write a message first.')
-    if (!normalizePhone(testPhone)) return setErr('Enter a valid phone number with the country code (for example +351912345678 or 01845387054).')
+    const phone = normalizePhone(testPhone)
+    if (!phone) return setErr('Enter a valid phone number with the country code (for example +351912345678 or 01845387054).')
+    if (conn?.linked && conn.linked === phone) return setErr(`This is the linked WhatsApp number (${conn.linked}). WhatsApp does not deliver a message to its own number. Test with another number.`)
     invoke([{ name: 'Test', phone: testPhone }], message, 'test')
+  }
+
+  const checkConnection = async () => {
+    setBusy('status'); setErr(''); setConn(null)
+    const { data, error: e } = await supabase.functions.invoke('send-whatsapp', { body: { action: 'status' } })
+    setBusy('')
+    if (e || !data?.ok) return setErr(e?.message || data?.error || 'Could not check the WhatsApp connection.')
+    setConn(data)
   }
 
   return (
@@ -131,6 +142,7 @@ export default function WhatsAppAdmin() {
           {result && (
             <div className="rounded-lg border border-ink-700 p-3 text-sm">
               <div className="font-semibold text-white">Sent: {result.sent} · Failed: {result.failed}</div>
+              {result.linked && <div className="text-xs text-slate-400">Sending from WhatsApp number: +{result.linked}</div>}
               {!!result.failed && (
                 <ul className="mt-2 space-y-1 text-xs text-red-300">
                   {(result.results || []).filter((r) => !r.ok).map((r, i) => (
@@ -181,6 +193,16 @@ export default function WhatsAppAdmin() {
             <div className="label">Send the message above to one number first</div>
             <input className="input w-full" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="+351912345678 or 01845387054" />
             <div className="text-[11px] text-slate-500">Any country: start with the country code (for example +351, +44, +91, +880).</div>
+            <button type="button" className="btn-ghost w-full" disabled={!!busy} onClick={checkConnection}>
+              {busy === 'status' ? 'Checking…' : 'Check WhatsApp connection'}
+            </button>
+            {conn && (
+              <div className="rounded-lg border border-ink-700 p-2 text-xs">
+                <div>Status: <span className={conn.state === 'authorized' ? 'text-green-300' : 'text-red-300'}>{conn.state}</span></div>
+                {conn.linked && <div className="text-slate-400">Linked number (sender): +{conn.linked}</div>}
+                {conn.linked && <div className="text-slate-500">Do not send the test to this number. WhatsApp does not deliver a message to the same number that sends it.</div>}
+              </div>
+            )}
             <button type="button" className="btn-ghost w-full" disabled={!!busy} onClick={sendTest}>
               {busy === 'test' ? 'Sending…' : 'Send test to this number'}
             </button>
