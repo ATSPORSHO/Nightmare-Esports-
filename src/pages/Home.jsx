@@ -183,8 +183,8 @@ export default function Home() {
                         <p className="text-xs uppercase tracking-wider text-slate-400">{l.tagline || 'PUBG MOBILE TEAM'}</p>
                       </div>
                     </div>
-                    <div className="relative mt-12 grid grid-cols-2 gap-x-3 gap-y-12 sm:grid-cols-3 xl:grid-cols-5">
-                      {players.slice(0, 5).map((p, i) => (
+                    <div className="relative mt-12 grid grid-cols-2 gap-x-3 gap-y-12 sm:grid-cols-3">
+                      {players.map((p, i) => (
                         <div key={p.id} className="text-center">
                           {/* rounded tile; the player picture pops out above it */}
                           <div className={`dark-scope relative mx-auto aspect-square w-full max-w-[140px] rounded-[1.6rem] border border-red-500/20 shadow-lg shadow-black/40 ${TILE[i % TILE.length]}`}>
