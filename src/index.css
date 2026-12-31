@@ -65,8 +65,9 @@
 .bg-accent, .btn-primary, .btn-danger, .bg-red-600, .bg-red-500, .bg-red-600\/90 { --c-white: 255 255 255; }
 
 html, body, #root { min-height: 100%; }
-/* clip (not hidden) stops sideways scroll without breaking vertical scrolling on iPhone */
-html, body { max-width: 100%; overflow-x: clip; }
+/* Sideways overflow is cut on the app root only. Never put overflow on html or body:
+   iPhone Safari then stops scrolling the page. */
+#root { max-width: 100%; overflow-x: clip; }
 
 /* Mobile: 16px inputs stop iPhone/Safari from zooming the page when a field is tapped,
    which is the main cause of the page looking broken on phones. */
@@ -74,6 +75,8 @@ html, body { max-width: 100%; overflow-x: clip; }
   input, select, textarea { font-size: 16px !important; }
   .tbl { min-width: 0; }
   img, video, canvas, svg { max-width: 100%; }
+  /* fixed backgrounds freeze scrolling and drawing on iPhone */
+  body { background-attachment: scroll !important; }
 }
 
 body {
