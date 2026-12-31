@@ -13,6 +13,7 @@ import { Card, Spinner, StatusBadge } from '../components/ui'
 import { Donut, Legend, Ring } from '../components/charts'
 import { Icon } from '../lib/icons'
 import UpcomingMatches from '../components/UpcomingMatches'
+import AchievementBanner from '../components/AchievementBanner'
 
 const PRESETS = [
   { key: '7', label: 'Last 7 days' },
@@ -212,6 +213,12 @@ export default function Dashboard() {
           {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
         </select>
       </div>
+
+      {lineup?.poster && (
+        <div className="mb-5 max-w-[320px]">
+          <AchievementBanner banner={lineup.poster} orgName={settings.team_name || 'Nightmare Esports'} orgLogo={settings.logo_url} footerTag="OFFICIAL LINEUP" />
+        </div>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
         <div className="min-w-0 space-y-4">
