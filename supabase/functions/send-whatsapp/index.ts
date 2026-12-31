@@ -10,14 +10,20 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
-/** "01845387054", "+880 01601118615", "8801766458105" -> "8801..." (Green API chatId format) */
-function normalizePhone(raw: unknown) {
+/**
+ * Any country. Returns the number in international format (digits only, no "+").
+ * Bangladesh local numbers can be written without the country code:
+ * "01845387054" -> "8801845387054", "+880 01601118615" -> "8801601118615".
+ * Other countries need the country code: "+351 912 345 678" -> "351912345678".
+ */
+export function normalizePhone(raw: unknown) {
   let d = String(raw ?? '').replace(/\D/g, '')
   if (d.startsWith('00')) d = d.slice(2)
   if (d.startsWith('8800')) d = '880' + d.slice(4)
-  else if (d.startsWith('0')) d = '88' + d
-  else if (!d.startsWith('880') && d.length === 10 && d.startsWith('1')) d = '880' + d
-  return /^8801\d{9}$/.test(d) ? d : ''
+  else if (d.length === 11 && /^01\d{9}$/.test(d)) d = '88' + d
+  else if (d.length === 10 && /^1\d{9}$/.test(d)) d = '880' + d
+  // ITU E.164: country code + subscriber, 8 to 15 digits, never starts with 0
+  return /^[1-9]\d{7,14}$/.test(d) ? d : ''
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

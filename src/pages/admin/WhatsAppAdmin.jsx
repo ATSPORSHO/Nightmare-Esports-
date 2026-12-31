@@ -5,14 +5,14 @@ import { useData } from '../../lib/hooks'
 import { todayStr } from '../../lib/format'
 import { Card, Empty, ErrorBox, Spinner } from '../../components/ui'
 
-/** Same rule as the edge function: "0184...", "+880 0160...", "8801766..." -> "8801...". */
+/** Same rule as the edge function. Any country works when the country code is there. */
 function normalizePhone(raw) {
   let d = String(raw ?? '').replace(/\D/g, '')
   if (d.startsWith('00')) d = d.slice(2)
   if (d.startsWith('8800')) d = '880' + d.slice(4)
-  else if (d.startsWith('0')) d = '88' + d
-  else if (!d.startsWith('880') && d.length === 10 && d.startsWith('1')) d = '880' + d
-  return /^8801\d{9}$/.test(d) ? d : ''
+  else if (d.length === 11 && /^01\d{9}$/.test(d)) d = '88' + d
+  else if (d.length === 10 && /^1\d{9}$/.test(d)) d = '880' + d
+  return /^[1-9]\d{7,14}$/.test(d) ? d : ''
 }
 
 export default function WhatsAppAdmin() {
@@ -105,7 +105,7 @@ export default function WhatsAppAdmin() {
 
   const sendTest = () => {
     if (!message.trim()) return setErr('Write a message first.')
-    if (!normalizePhone(testPhone)) return setErr('Enter a valid phone number for the test (example 01845387054).')
+    if (!normalizePhone(testPhone)) return setErr('Enter a valid phone number with the country code (for example +351912345678 or 01845387054).')
     invoke([{ name: 'Test', phone: testPhone }], message, 'test')
   }
 
@@ -179,7 +179,8 @@ export default function WhatsAppAdmin() {
         <Card title="Test message" icon={Send}>
           <div className="space-y-2">
             <div className="label">Send the message above to one number first</div>
-            <input className="input w-full" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="01845387054" />
+            <input className="input w-full" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="+351912345678 or 01845387054" />
+            <div className="text-[11px] text-slate-500">Any country: start with the country code (for example +351, +44, +91, +880).</div>
             <button type="button" className="btn-ghost w-full" disabled={!!busy} onClick={sendTest}>
               {busy === 'test' ? 'Sending…' : 'Send test to this number'}
             </button>
