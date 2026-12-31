@@ -23,6 +23,7 @@ export const BANNER_SLOTS = [
 export const emptyBanner = (event) => ({
   theme: 'blue',
   title: event?.title || '',
+  tournament: '',
   achievement: event?.placement || '',
   note: '',
   logo_url: event?.image_url || null,
@@ -32,13 +33,14 @@ export const emptyBanner = (event) => ({
 export default function AchievementBanner({ banner, event, orgName = 'Nightmare Esports', orgLogo = null, className = '', footerTag = 'ORGANIZE BY' }) {
   const th = BANNER_THEMES[banner?.theme] || BANNER_THEMES.blue
   const title = String(banner?.title || event?.title || '').toUpperCase()
+  const tournament = String(banner?.tournament || '').toUpperCase()
   const achievement = String(banner?.achievement || '').toUpperCase()
   const note = banner?.note || ''
   const logo = banner?.logo_url || null
   const players = BANNER_SLOTS.map((_, i) => banner?.players?.[i]).map((p) => (p?.photo_url ? p : null))
 
-  // smaller text for longer headlines so the poster stays balanced
-  const tSize = title.length > 24 ? 7.4 : title.length > 15 ? 9.6 : title.length > 9 ? 12.5 : 15
+  // one line only: the size follows the text length so the headline never wraps
+  const tSize = Math.min(11, 92 / Math.max(6, title.length * 0.6))
 
   return (
     <div
@@ -64,22 +66,34 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
         }}
       />
       {/* thin theme bars at the very top, like the report theme */}
-      <div className="pointer-events-none absolute left-0 right-0 top-0" style={{ height: '.9cqw', background: th.line, zIndex: 6 }} />
+      <div className="pointer-events-none absolute left-0 right-0 top-0" style={{ height: '.9cqw', background: th.line, zIndex: 7 }} />
 
-      {/* big headline */}
+      {/* smoke effect in the theme colour (soft blurred clouds behind the players) */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: 0 }}>
+        <div style={{ position: 'absolute', left: '-18%', bottom: '2%', width: '82%', height: '36%', background: `radial-gradient(closest-side, ${th.line}66, transparent 72%)`, filter: 'blur(5cqw)', opacity: 0.65, mixBlendMode: 'screen' }} />
+        <div style={{ position: 'absolute', right: '-20%', bottom: '0%', width: '85%', height: '38%', background: `radial-gradient(closest-side, ${th.line}59, transparent 72%)`, filter: 'blur(5.5cqw)', opacity: 0.6, mixBlendMode: 'screen' }} />
+        <div style={{ position: 'absolute', left: '8%', bottom: '18%', width: '45%', height: '26%', background: 'radial-gradient(closest-side, rgba(255,255,255,.16), transparent 72%)', filter: 'blur(4cqw)', opacity: 0.7 }} />
+        <div style={{ position: 'absolute', right: '6%', bottom: '22%', width: '42%', height: '24%', background: 'radial-gradient(closest-side, rgba(255,255,255,.12), transparent 72%)', filter: 'blur(4cqw)', opacity: 0.7 }} />
+        <div style={{ position: 'absolute', left: '18%', top: '10%', width: '64%', height: '24%', background: `radial-gradient(closest-side, ${th.line}40, transparent 75%)`, filter: 'blur(4.5cqw)', opacity: 0.55, mixBlendMode: 'screen' }} />
+        <div style={{ position: 'absolute', left: '24%', bottom: '30%', width: '52%', height: '30%', background: 'radial-gradient(closest-side, rgba(0,0,0,.45), transparent 75%)', filter: 'blur(4cqw)', opacity: 0.8 }} />
+      </div>
+
+      {/* big headline — always one line */}
       <div
         className="pointer-events-none absolute left-0 right-0 text-center"
-        style={{ top: '3.4cqw', padding: '0 4cqw', zIndex: 0 }}
+        style={{ top: '3.6cqw', padding: '0 4cqw', zIndex: 0 }}
       >
         <div
           className="font-display font-extrabold uppercase"
           style={{
             fontSize: `${tSize}cqw`,
-            lineHeight: 0.92,
+            lineHeight: 1,
             letterSpacing: '.015em',
             color: '#fff',
-            textShadow: `0 .5cqw 0 ${th.block}, 0 1.6cqw 3.2cqw rgba(0,0,0,.85)`,
-            overflowWrap: 'anywhere',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'clip',
+            textShadow: `0 .45cqw 0 ${th.block}, 0 1.4cqw 3cqw rgba(0,0,0,.85)`,
           }}
         >
           {title || 'ACHIEVEMENT'}
@@ -95,13 +109,13 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
             key={i}
             className="pointer-events-none absolute"
             style={{
-              left: s.center ? s.left : s.left,
+              left: s.left,
               right: s.center ? undefined : s.right,
               top: `${s.top}cqw`,
               width: `${s.width}cqw`,
               height: `${s.height}cqw`,
               transform: s.center ? 'translateX(-50%)' : undefined,
-              zIndex: s.z,
+              zIndex: s.z + 1,
             }}
           >
             <img
@@ -114,11 +128,26 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
         )
       })}
 
-      {/* achievement ribbon + note, above the footer */}
+      {/* tournament name + achievement ribbon + note, above the footer */}
       <div
         className="absolute left-0 right-0 flex flex-col items-center text-center"
-        style={{ bottom: '15.5cqw', padding: '0 5cqw', zIndex: 5 }}
+        style={{ bottom: '15.5cqw', padding: '0 5cqw', zIndex: 6 }}
       >
+        {tournament && (
+          <div
+            className="font-display font-extrabold uppercase"
+            style={{
+              fontSize: '3cqw',
+              lineHeight: 1.05,
+              letterSpacing: '.16em',
+              color: th.line,
+              marginBottom: '1cqw',
+              textShadow: '0 .3cqw .8cqw rgba(0,0,0,.75)',
+            }}
+          >
+            {tournament}
+          </div>
+        )}
         {achievement && (
           <div
             className="inline-block font-display font-extrabold uppercase"
@@ -147,7 +176,7 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
       {/* footer: org on the left, tournament logo on the right */}
       <div
         className="absolute left-0 right-0 bottom-0 flex items-center justify-between"
-        style={{ padding: '2.4cqw 4.5cqw 3cqw', zIndex: 5 }}
+        style={{ padding: '2.4cqw 4.5cqw 3cqw', zIndex: 6 }}
       >
         <div className="flex min-w-0 items-center gap-[1.8cqw]">
           {orgLogo && (

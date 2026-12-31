@@ -16,6 +16,7 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
       ...base,
       ...b,
       title: b.title ?? base.title,
+      tournament: b.tournament ?? '',
       achievement: b.achievement ?? base.achievement,
       note: b.note ?? '',
       logo_url: b.logo_url ?? base.logo_url,
@@ -66,6 +67,7 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
     const payload = {
       theme: f.theme || 'blue',
       title: (f.title || '').trim(),
+      tournament: (f.tournament || '').trim(),
       achievement: (f.achievement || '').trim(),
       note: (f.note || '').trim(),
       logo_url: f.logo_url || null,
@@ -107,11 +109,14 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
               ))}
             </div>
           </Field>
-          <Field label="Headline (big text at the top)" hint="For example the lineup name.">
+          <Field label="Headline (big text at the top, always one line)" hint="For example the lineup name. Shorter text looks bigger.">
             <input className="input" required maxLength={42} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="NIGHTMARE ESPORTS" />
           </Field>
-          <Field label="Sub-title line" hint="Shown on the ribbon above the footer.">
-            <input className="input" maxLength={42} value={f.achievement} onChange={(e) => setF({ ...f, achievement: e.target.value })} placeholder="PUBG MOBILE TEAM" />
+          <Field label="Tournament name" hint="Shown above the achievement name.">
+            <input className="input" maxLength={42} value={f.tournament || ''} onChange={(e) => setF({ ...f, tournament: e.target.value })} placeholder="PUBG MOBILE GRAND FINAL" />
+          </Field>
+          <Field label="Achievement name" hint="Shown on the ribbon above the footer.">
+            <input className="input" maxLength={42} value={f.achievement} onChange={(e) => setF({ ...f, achievement: e.target.value })} placeholder="GRAND FINAL QUALIFIED" />
           </Field>
           <Field label="Small note (optional)" hint="For example season or region.">
             <input className="input" maxLength={60} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="SEASON 2026 · BANGLADESH" />
