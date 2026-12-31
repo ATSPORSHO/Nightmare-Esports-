@@ -39,8 +39,8 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
   const logo = banner?.logo_url || null
   const players = BANNER_SLOTS.map((_, i) => banner?.players?.[i]).map((p) => (p?.photo_url ? p : null))
 
-  // one line only: the size follows the text length so the headline never wraps
-  const tSize = Math.min(11, 92 / Math.max(6, title.length * 0.6))
+  // one line only: the size follows the text length so the headline always fits
+  const tSize = Math.min(10, 84 / Math.max(6, title.length * 0.84))
 
   return (
     <div
@@ -69,19 +69,21 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
       <div className="pointer-events-none absolute left-0 right-0 top-0" style={{ height: '.9cqw', background: th.line, zIndex: 7 }} />
 
       {/* smoke effect in the theme colour (soft blurred clouds behind the players) */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: 0 }}>
-        <div style={{ position: 'absolute', left: '-18%', bottom: '2%', width: '82%', height: '36%', background: `radial-gradient(closest-side, ${th.line}66, transparent 72%)`, filter: 'blur(5cqw)', opacity: 0.65, mixBlendMode: 'screen' }} />
-        <div style={{ position: 'absolute', right: '-20%', bottom: '0%', width: '85%', height: '38%', background: `radial-gradient(closest-side, ${th.line}59, transparent 72%)`, filter: 'blur(5.5cqw)', opacity: 0.6, mixBlendMode: 'screen' }} />
-        <div style={{ position: 'absolute', left: '8%', bottom: '18%', width: '45%', height: '26%', background: 'radial-gradient(closest-side, rgba(255,255,255,.16), transparent 72%)', filter: 'blur(4cqw)', opacity: 0.7 }} />
-        <div style={{ position: 'absolute', right: '6%', bottom: '22%', width: '42%', height: '24%', background: 'radial-gradient(closest-side, rgba(255,255,255,.12), transparent 72%)', filter: 'blur(4cqw)', opacity: 0.7 }} />
-        <div style={{ position: 'absolute', left: '18%', top: '10%', width: '64%', height: '24%', background: `radial-gradient(closest-side, ${th.line}40, transparent 75%)`, filter: 'blur(4.5cqw)', opacity: 0.55, mixBlendMode: 'screen' }} />
-        <div style={{ position: 'absolute', left: '24%', bottom: '30%', width: '52%', height: '30%', background: 'radial-gradient(closest-side, rgba(0,0,0,.45), transparent 75%)', filter: 'blur(4cqw)', opacity: 0.8 }} />
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: 1 }}>
+        <div style={{ position: 'absolute', left: '-22%', bottom: '-6%', width: '95%', height: '44%', background: `radial-gradient(closest-side, rgba(255,255,255,.34), ${th.line}66 38%, transparent 74%)`, filter: 'blur(16px)', opacity: 0.85 }} />
+        <div style={{ position: 'absolute', right: '-24%', bottom: '-8%', width: '98%', height: '46%', background: `radial-gradient(closest-side, rgba(255,255,255,.3), ${th.line}59 40%, transparent 74%)`, filter: 'blur(18px)', opacity: 0.8 }} />
+        <div style={{ position: 'absolute', left: '6%', bottom: '14%', width: '52%', height: '30%', background: 'radial-gradient(closest-side, rgba(255,255,255,.32), transparent 72%)', filter: 'blur(14px)', opacity: 0.75, mixBlendMode: 'screen' }} />
+        <div style={{ position: 'absolute', right: '4%', bottom: '18%', width: '50%', height: '28%', background: 'radial-gradient(closest-side, rgba(255,255,255,.28), transparent 72%)', filter: 'blur(14px)', opacity: 0.75, mixBlendMode: 'screen' }} />
+        <div style={{ position: 'absolute', left: '-10%', top: '26%', width: '46%', height: '28%', background: `radial-gradient(closest-side, ${th.line}59, transparent 74%)`, filter: 'blur(16px)', opacity: 0.6, mixBlendMode: 'screen' }} />
+        <div style={{ position: 'absolute', right: '-10%', top: '30%', width: '46%', height: '28%', background: `radial-gradient(closest-side, ${th.line}59, transparent 74%)`, filter: 'blur(16px)', opacity: 0.6, mixBlendMode: 'screen' }} />
+        <div style={{ position: 'absolute', left: '14%', top: '6%', width: '72%', height: '26%', background: 'radial-gradient(closest-side, rgba(255,255,255,.2), transparent 75%)', filter: 'blur(18px)', opacity: 0.65, mixBlendMode: 'screen' }} />
+        <div style={{ position: 'absolute', left: '20%', bottom: '26%', width: '60%', height: '34%', background: 'radial-gradient(closest-side, rgba(0,0,0,.5), transparent 75%)', filter: 'blur(16px)', opacity: 0.7 }} />
       </div>
 
       {/* big headline — always one line */}
       <div
         className="pointer-events-none absolute left-0 right-0 text-center"
-        style={{ top: '3.6cqw', padding: '0 4cqw', zIndex: 0 }}
+        style={{ top: '3.6cqw', padding: '0 3cqw', zIndex: 1 }}
       >
         <div
           className="font-display font-extrabold uppercase"
