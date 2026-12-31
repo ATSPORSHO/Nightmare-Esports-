@@ -130,7 +130,7 @@ export default function Dashboard() {
       return { name: `Week ${i + 1}`, points: sum(data.matches.filter((x) => inR(x.played_on, wStart, wEnd)), 'points') }
     })
 
-    // top players
+    // top players — every player on the roster is listed (0 kills if they have no stats in this period)
     const inRangeIds = new Set(matches.map((x) => x.id))
     const agg = {}
     data.stats.filter((s) => inRangeIds.has(s.match_id)).forEach((s) => {
@@ -138,10 +138,10 @@ export default function Dashboard() {
       agg[s.player_id].kills += s.kills
       agg[s.player_id].points += s.points
     })
-    const top = Object.entries(agg)
-      .map(([id, v]) => ({ ...v, p: data.roster.find((r) => r.id === id) }))
-      .filter((x) => x.p)
-      .sort((a, b) => b.kills - a.kills || b.points - a.points).slice(0, 5)
+    const top = data.roster
+      .filter((r) => r.status !== 'inactive')
+      .map((r) => ({ kills: agg[r.id]?.kills || 0, points: agg[r.id]?.points || 0, p: r }))
+      .sort((a, b) => b.kills - a.kills || b.points - a.points)
 
     // training
     const sessions = data.training.filter((x) => inR(x.held_on))
@@ -328,7 +328,7 @@ export default function Dashboard() {
                   <tr><th>#</th><th>IGN</th><th>UID</th></tr>
                 </thead>
                 <tbody>
-                  {data.roster.slice(0, 5).map((p, i) => (
+                  {data.roster.map((p, i) => (
                     <tr key={p.id}>
                       <td>{i + 1}</td>
                       <td className="font-semibold text-white">{p.ign || p.full_name}</td>
