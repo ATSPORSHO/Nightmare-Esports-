@@ -166,7 +166,7 @@ export default function Home() {
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {d.backbone.slice(0, 4).map((p, i) => (
-                <article key={p.id} className="relative overflow-hidden rounded-xl border border-red-900/60 bg-gradient-to-b from-red-950/50 via-ink-900 to-ink-950 p-3 text-center">
+                <article key={p.id} className="relative flex flex-col overflow-hidden rounded-xl border border-red-900/60 bg-gradient-to-b from-red-950/50 via-ink-900 to-ink-950 p-3 text-center">
                   <div className={`dark-scope relative mx-auto aspect-square w-full max-w-[150px] overflow-hidden rounded-[1.4rem] border border-red-500/20 shadow-lg shadow-black/40 ${TILE[i % TILE.length]}`}>
                     {p.photo_url
                       ? <img src={p.photo_url} alt={p.name} className="absolute inset-0 h-full w-full object-cover" />
@@ -176,6 +176,12 @@ export default function Home() {
                   <div className="flex items-center justify-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-red-300">
                     {p.role_title && <><Crown size={11} /> <span className="truncate">{p.role_title}</span></>}
                   </div>
+                  {p.quote && (
+                    <blockquote className="mt-2 border-t border-red-900/50 pt-2 text-left text-[11px] italic leading-snug text-slate-300">
+                      <span className="mr-1 font-display text-base leading-none text-red-500">“</span>{p.quote}
+                      <footer className="mt-1 text-right text-[10px] font-semibold not-italic uppercase tracking-wider text-slate-500">— {p.name}</footer>
+                    </blockquote>
+                  )}
                 </article>
               ))}
             </div>

@@ -42,6 +42,7 @@ export default function BackboneAdmin() {
                 <div className="min-w-[160px] flex-1">
                   <div className="font-medium text-white">{p.name}</div>
                   <div className="text-xs text-slate-500">{p.role_title || 'No title'}</div>
+                  {p.quote && <div className="mt-1 line-clamp-2 text-xs italic text-slate-400">“{p.quote}”</div>}
                 </div>
                 <button className="btn-ghost btn-sm" onClick={() => setEditing(p)}><Pencil size={13} /></button>
                 <button className="btn-ghost btn-sm text-red-300" onClick={() => remove(p)}><Trash2 size={13} /></button>
@@ -64,7 +65,7 @@ export default function BackboneAdmin() {
 }
 
 function Form({ row, count, onClose, onSaved }) {
-  const [f, setF] = useState({ name: '', role_title: '', photo_url: null, sort_order: 0, ...row })
+  const [f, setF] = useState({ name: '', role_title: '', quote: '', photo_url: null, sort_order: 0, ...row })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
@@ -76,6 +77,7 @@ function Form({ row, count, onClose, onSaved }) {
     const payload = {
       name: f.name.trim(),
       role_title: f.role_title?.trim() || null,
+      quote: f.quote?.trim() || null,
       photo_url: f.photo_url || null,
       sort_order: Number(f.sort_order || 0),
     }
@@ -90,6 +92,10 @@ function Form({ row, count, onClose, onSaved }) {
       <form onSubmit={save} className="space-y-3">
         <Field label="Name"><input className="input" required value={f.name} onChange={set('name')} placeholder="Full name or IGN" /></Field>
         <Field label="Title / Position"><input className="input" value={f.role_title || ''} onChange={set('role_title')} placeholder="Founder, CEO, Manager, Coach" /></Field>
+        <Field label="Quote (optional)">
+          <textarea className="input min-h-[70px]" value={f.quote || ''} onChange={set('quote')} placeholder="A short message from this person" maxLength={300} />
+          <span className="mt-1 block text-[11px] text-slate-500">Shown on the home page under this person's name.</span>
+        </Field>
         <Field label="Order (small number shows first)"><input className="input" type="number" value={f.sort_order ?? 0} onChange={set('sort_order')} /></Field>
         <ImageField label="Photo" folder="backbone" value={f.photo_url} onChange={(v) => setF({ ...f, photo_url: v })} hint="A square photo works best." />
         <ErrorBox>{err}</ErrorBox>
