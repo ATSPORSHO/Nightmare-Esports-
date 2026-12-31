@@ -10,6 +10,7 @@ import { Spinner } from '../components/ui'
 import SocialLinks from '../components/SocialLinks'
 import Countdown from '../components/Countdown'
 import RegisterModal from '../components/RegisterModal'
+import AchievementBanner from '../components/AchievementBanner'
 
 const fmtDate = (d) =>
   new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
@@ -166,7 +167,7 @@ export default function Home() {
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {d.backbone.slice(0, 4).map((p, i) => (
-                <article key={p.id} className="relative flex flex-col overflow-hidden rounded-xl border border-red-900/60 bg-gradient-to-b from-red-950/50 via-ink-900 to-ink-950 p-3 text-center">
+                <article key={p.id} className="relative overflow-hidden rounded-xl border border-red-900/60 bg-gradient-to-b from-red-950/50 via-ink-900 to-ink-950 p-3 text-center">
                   <div className={`dark-scope relative mx-auto aspect-square w-full max-w-[150px] overflow-hidden rounded-[1.4rem] border border-red-500/20 shadow-lg shadow-black/40 ${TILE[i % TILE.length]}`}>
                     {p.photo_url
                       ? <img src={p.photo_url} alt={p.name} className="absolute inset-0 h-full w-full object-cover" />
@@ -323,7 +324,9 @@ export default function Home() {
               <>
                 {featured.length > 0 && (
                   <div className={`mb-4 grid gap-4 ${featured.length > 1 ? 'lg:grid-cols-2' : ''}`}>
-                    {featured.map((e) => (
+                    {featured.map((e) => e.banner ? (
+                      <AchievementBanner key={e.id} banner={e.banner} event={e} orgName={settings.team_name || 'Nightmare Esports'} orgLogo={settings.logo_url} className="mx-auto w-full max-w-[380px]" />
+                    ) : (
                       <article key={e.id} className="relative overflow-hidden rounded-xl border border-red-700/70 bg-gradient-to-br from-red-950/60 via-ink-900 to-ink-950 p-4 shadow-[0_0_30px_-15px_rgba(200,16,46,.8)]">
                         <div className="flex items-center gap-4">
                           <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl border border-red-900/60 bg-ink-950 sm:h-32 sm:w-32">
@@ -349,7 +352,9 @@ export default function Home() {
                   </div>
                 )}
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {events.map((e) => (
+                  {events.map((e) => e.banner ? (
+                    <AchievementBanner key={e.id} banner={e.banner} event={e} orgName={settings.team_name || 'Nightmare Esports'} orgLogo={settings.logo_url} className="w-full" />
+                  ) : (
                     <article key={e.id} className="relative flex flex-col overflow-hidden rounded-xl border border-red-900/60 bg-gradient-to-b from-red-950/40 to-ink-950 p-3">
                       {e.kind && <span className="mb-2 w-fit rounded border border-red-700/70 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-red-300">{e.kind}</span>}
                       <h3 className="text-sm font-semibold leading-snug text-white">{e.title}</h3>
