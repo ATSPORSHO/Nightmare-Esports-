@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Trophy, Users, Medal, ArrowRight, LogIn, Settings, ShieldCheck, Flame, Flag, CalendarDays } from 'lucide-react'
+import { Trophy, Users, Medal, ArrowRight, LogIn, Settings, ShieldCheck, Flame, Flag, CalendarDays, Crown } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
@@ -59,16 +59,17 @@ export default function Home() {
     let alive = true
     ;(async () => {
       const member = role !== 'guest'
-      const [events, matches, roster, tournaments] = await Promise.all([
+      const [events, matches, roster, tournaments, backbone] = await Promise.all([
         supabase.from('events').select('*').order('event_date', { ascending: false }),
         supabase.from('matches').select('id, lineup_id, kills, points, placement'),
         member
           ? supabase.from('profiles').select('id, full_name, ign, player_role, status, avatar_url, lineup_id').eq('role', 'player').order('sort_order').order('created_at')
           : supabase.from('public_roster').select('*').order('sort_order'),
         supabase.from('tournaments').select('*').eq('active', true).order('start_date'),
+        supabase.from('backbone').select('*').order('sort_order').order('created_at'),
       ])
       if (!alive) return
-      setD({ tournaments: tournaments.data || [], events: events.data || [], matches: matches.data || [], roster: roster.data || [] })
+      setD({ tournaments: tournaments.data || [], events: events.data || [], matches: matches.data || [], roster: roster.data || [], backbone: backbone.data || [] })
     })()
     return () => { alive = false }
   }, [role])
@@ -151,6 +152,36 @@ export default function Home() {
         {/* phones: icons stay in the card flow, never on top of the button */}
         <SocialLinks settings={settings} className="mt-5 flex-wrap sm:absolute sm:bottom-5 sm:right-6 sm:mt-0" />
       </section>
+
+      {/* ---------- backbone of the organization (visible to everyone, including guests) ---------- */}
+      {(d.backbone.length > 0 || isAdmin) && (
+        <section className="card border-red-900/50">
+          <SectionTitle action={isAdmin && <Link to="/admin?tab=backbone" className="btn-ghost btn-sm"><Settings size={13} /> Manage backbone</Link>}>
+            Backbone of {orgName}
+          </SectionTitle>
+          {!d.backbone.length ? (
+            <div className="py-6 text-center text-sm text-slate-400">
+              No backbone members yet. Add up to 4 in Admin Panel → Backbone.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {d.backbone.slice(0, 4).map((p, i) => (
+                <article key={p.id} className="relative overflow-hidden rounded-xl border border-red-900/60 bg-gradient-to-b from-red-950/50 via-ink-900 to-ink-950 p-3 text-center">
+                  <div className={`dark-scope relative mx-auto aspect-square w-full max-w-[150px] overflow-hidden rounded-[1.4rem] border border-red-500/20 shadow-lg shadow-black/40 ${TILE[i % TILE.length]}`}>
+                    {p.photo_url
+                      ? <img src={p.photo_url} alt={p.name} className="absolute inset-0 h-full w-full object-cover" />
+                      : <span className="absolute inset-0 flex items-center justify-center font-display text-5xl font-extrabold text-white/70">{(p.name || '?')[0].toUpperCase()}</span>}
+                  </div>
+                  <div className="mt-2 truncate text-sm font-semibold text-white">{p.name}</div>
+                  <div className="flex items-center justify-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-red-300">
+                    {p.role_title && <><Crown size={11} /> <span className="truncate">{p.role_title}</span></>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
         <div className="min-w-0 space-y-5">

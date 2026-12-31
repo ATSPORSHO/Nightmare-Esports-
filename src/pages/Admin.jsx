@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
-import { Palette, Users, CalendarClock, Zap, Mail, Inbox, Flame, Trophy, ClipboardList, Radio, MessageCircle } from 'lucide-react'
+import { Palette, Users, CalendarClock, Zap, Mail, Inbox, Flame, Trophy, ClipboardList, Radio, MessageCircle, UserCog } from 'lucide-react'
 import { PageHeader } from '../components/ui'
 import Branding from './admin/Branding'
 import PlayersAdmin from './admin/PlayersAdmin'
@@ -13,10 +13,12 @@ import TournamentsAdmin from './admin/TournamentsAdmin'
 import RegistrationsAll from './admin/RegistrationsAll'
 import BroadcastAdmin from './admin/BroadcastAdmin'
 import WhatsAppAdmin from './admin/WhatsAppAdmin'
+import BackboneAdmin from './admin/BackboneAdmin'
 
 const TABS = [
   { key: 'branding', label: 'Branding & Access', icon: Palette, C: Branding },
   { key: 'lineups', label: 'Lineups', icon: Flame, C: LineupsAdmin },
+  { key: 'backbone', label: 'Backbone', icon: UserCog, C: BackboneAdmin },
   { key: 'tournaments', label: 'Tournaments', icon: Trophy, C: TournamentsAdmin },
   { key: 'registrations', label: 'Registrations', icon: ClipboardList, C: RegistrationsAll },
   { key: 'broadcast', label: 'Broadcast', icon: Radio, C: BroadcastAdmin },
