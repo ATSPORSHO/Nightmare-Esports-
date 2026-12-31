@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { Plus, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Pencil, Trash2, Image as ImageIcon } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useData } from '../../lib/hooks'
 import { todayStr } from '../../lib/format'
 import { Card, ErrorBox, Field, Modal, Spinner } from '../../components/ui'
 import ImageField from '../../components/ImageField'
+import AchievementBannerEditor from './AchievementBannerEditor'
 
 export default function EventsAdmin() {
   const { data, loading, error, reload } = useData(() => supabase.from('events').select('*').order('event_date', { ascending: false }))
   const [editing, setEditing] = useState(null)
+  const [bannerFor, setBannerFor] = useState(null)
 
   const remove = async (e) => {
     if (!window.confirm(`Delete "${e.title}"?`)) return
@@ -33,6 +35,8 @@ export default function EventsAdmin() {
                   <div className="font-medium text-white">{e.title}</div>
                   <div className="text-xs text-slate-500">{e.event_date} · {[e.kind, e.placement, e.prize].filter(Boolean).join(' · ')}</div>
                 </div>
+                {e.banner && <span className="badge-green">Banner</span>}
+                <button className="btn-ghost btn-sm" title="Design achievement banner" onClick={() => setBannerFor(e)}><ImageIcon size={13} /> Banner</button>
                 <button className="btn-ghost btn-sm" onClick={() => setEditing(e)}><Pencil size={13} /></button>
                 <button className="btn-ghost btn-sm text-red-300" onClick={() => remove(e)}><Trash2 size={13} /></button>
               </li>
@@ -42,6 +46,7 @@ export default function EventsAdmin() {
         )}
       </Card>
       {editing && <Form row={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />}
+      {bannerFor && <AchievementBannerEditor event={bannerFor} onClose={() => setBannerFor(null)} onSaved={() => { setBannerFor(null); reload() }} />}
     </div>
   )
 }
