@@ -21,7 +21,7 @@ export const emptyPlayer = () => ({
 })
 
 export const emptyImageResult = () => ({
-  position: null, total_teams: null, mode: '', map: '', players: [],
+  position: null, total_teams: null, total_kills: null, mode: '', map: '', players: [],
 })
 
 /** Reads one screenshot with the analyze-screenshot edge function. */
@@ -54,11 +54,14 @@ export async function readScreenshot(file) {
   }
   if (!data?.ok) throw new Error(data?.error || 'Could not read the screenshot.')
   const r = data.result || {}
+  const players = Array.isArray(r.players) && r.players.length ? r.players.map((p) => ({ ...emptyPlayer(), ...p })) : [emptyPlayer()]
+  const killSum = players.reduce((sum, p) => sum + (parseInt(p.eliminations, 10) || 0), 0)
   return {
     position: r.position ?? null,
     total_teams: r.total_teams ?? null,
+    total_kills: r.total_kills ?? (killSum || null),
     mode: r.mode || '',
     map: r.map || '',
-    players: Array.isArray(r.players) && r.players.length ? r.players.map((p) => ({ ...emptyPlayer(), ...p })) : [emptyPlayer()],
+    players,
   }
 }

@@ -84,6 +84,7 @@ export default function SubmissionsAdmin() {
                       <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-300">
                         <span className="font-semibold text-white">Screenshot {i + 1}</span>
                         {img.position ? <span className="badge-amber">#{img.position}{img.total_teams ? ` / ${img.total_teams}` : ''}</span> : null}
+                        {img.total_kills != null ? <span className="badge-green">{img.total_kills} kills</span> : null}
                         {img.map && <span>· {img.map}</span>}
                         {img.mode && <span className="truncate text-slate-500">· {img.mode}</span>}
                       </div>
