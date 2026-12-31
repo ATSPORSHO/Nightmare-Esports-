@@ -62,6 +62,13 @@ export default function SubmissionsAdmin() {
                   <button className="btn-ghost btn-sm text-red-300" onClick={() => remove(s)}><Trash2 size={13} /></button>
                 </div>
               </div>
+              {(s.tournament || s.session || s.total_matches) && (
+                <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                  {s.tournament && <span className="badge-accent">{s.tournament}</span>}
+                  {s.session && <span>{s.session}</span>}
+                  {s.total_matches ? <span>· {s.total_matches} match{s.total_matches === 1 ? '' : 'es'} total</span> : null}
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-6">
                 {s.file_paths.map((p) => (
                   <button key={p} onClick={() => urls[p] && setLightbox(urls[p])} className="aspect-square overflow-hidden rounded-lg border border-ink-600 bg-ink-950">
@@ -69,6 +76,44 @@ export default function SubmissionsAdmin() {
                   </button>
                 ))}
               </div>
+              {s.extracted?.images?.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">Read results</div>
+                  {s.extracted.images.map((img, i) => (
+                    <div key={i} className="rounded-lg border border-ink-700 bg-ink-950/60 p-2">
+                      <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                        <span className="font-semibold text-white">Screenshot {i + 1}</span>
+                        {img.position ? <span className="badge-amber">#{img.position}{img.total_teams ? ` / ${img.total_teams}` : ''}</span> : null}
+                        {img.map && <span>· {img.map}</span>}
+                        {img.mode && <span className="truncate text-slate-500">· {img.mode}</span>}
+                      </div>
+                      {img.players?.length ? (
+                        <div className="overflow-x-auto">
+                          <table className="tbl">
+                            <thead>
+                              <tr><th>Player</th><th>Eliminations</th><th>Assists</th><th>Damage</th><th>Survived</th><th>Rating</th></tr>
+                            </thead>
+                            <tbody>
+                              {img.players.map((p, j) => (
+                                <tr key={j}>
+                                  <td className="font-medium text-white">{p.name}</td>
+                                  <td>{p.eliminations}</td>
+                                  <td>{p.assists}</td>
+                                  <td>{p.damage}</td>
+                                  <td>{p.survival || `${p.survival_minutes || 0}m`}</td>
+                                  <td>{p.rating}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-500">No player rows were read from this screenshot.</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </Card>
           ))}
         </div>
