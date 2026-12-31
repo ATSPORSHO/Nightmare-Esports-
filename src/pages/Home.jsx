@@ -115,19 +115,18 @@ export default function Home() {
       {regFor && <RegisterModal tournament={regFor} onClose={() => setRegFor(null)} />}
       {/* ---------- hero ---------- */}
       <section
-        className="dark-scope relative overflow-hidden rounded-2xl border border-red-900/60 px-6 py-10 shadow-[0_0_60px_-25px_rgba(200,16,46,.7)] sm:px-10 sm:py-14"
+        className="dark-scope relative overflow-hidden rounded-2xl border border-red-900/60 px-4 py-8 shadow-[0_0_60px_-25px_rgba(200,16,46,.7)] sm:px-10 sm:py-14"
         style={{ backgroundImage: heroBg, backgroundSize: 'cover', backgroundPosition: 'center' }}
       >
-        <SocialLinks settings={settings} className="absolute bottom-5 right-6 z-10" />
-        <div className="flex flex-wrap items-center gap-8">
-          {settings.logo_url && <img src={settings.logo_url} alt="" className="h-28 w-28 shrink-0 object-contain drop-shadow-[0_0_22px_rgba(200,16,46,.7)] sm:h-36 sm:w-36" />}
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.4em] text-red-500">Welcome to —</div>
-            <h1 className="mt-2 font-display text-5xl font-extrabold uppercase leading-none tracking-wide text-white sm:text-7xl">{first}</h1>
-            <div className="mt-2 font-display text-lg font-extrabold uppercase tracking-[0.35em] text-[#ff3b4a] sm:text-2xl">{rest.join(' ')}</div>
+        <div className="flex flex-wrap items-center gap-4 sm:gap-8">
+          {settings.logo_url && <img src={settings.logo_url} alt="" className="h-20 w-20 shrink-0 object-contain drop-shadow-[0_0_22px_rgba(200,16,46,.7)] sm:h-36 sm:w-36" />}
+          <div className="min-w-0 flex-1 basis-full sm:basis-0">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.3em] text-red-500 sm:text-[11px] sm:tracking-[0.4em]">Welcome to —</div>
+            <h1 className="mt-2 break-words font-display text-3xl font-extrabold uppercase leading-none tracking-wide text-white sm:text-7xl">{first}</h1>
+            <div className="mt-2 break-words font-display text-sm font-extrabold uppercase tracking-[0.18em] text-[#ff3b4a] sm:text-2xl sm:tracking-[0.35em]">{rest.join(' ')}</div>
             {settings.org_tagline && <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-300">{settings.org_tagline}</p>}
 
-            <div className="mt-6 flex flex-wrap items-center gap-6">
+            <div className="mt-6 flex flex-wrap items-center gap-4 sm:gap-6">
               {[
                 [Users, stats.perLineup.length, 'Active lineups'],
                 [Trophy, stats.events.length, 'Tournaments / events'],
@@ -149,6 +148,8 @@ export default function Home() {
             </div>
           </div>
         </div>
+        {/* phones: icons stay in the card flow, never on top of the button */}
+        <SocialLinks settings={settings} className="mt-5 flex-wrap sm:absolute sm:bottom-5 sm:right-6 sm:mt-0" />
       </section>
 
       <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
