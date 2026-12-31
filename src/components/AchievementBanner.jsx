@@ -117,7 +117,7 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
               width: `${s.width}cqw`,
               height: `${s.height}cqw`,
               transform: s.center ? 'translateX(-50%)' : undefined,
-              zIndex: s.z + 1,
+              zIndex: s.z * 2,
             }}
           >
             <img
@@ -125,6 +125,24 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
               alt={p.name || ''}
               className="h-full w-full object-contain object-bottom"
               style={{ filter: `drop-shadow(0 1cqw 1.6cqw rgba(0,0,0,.7)) drop-shadow(0 0 2.4cqw ${th.line}40)` }}
+            />
+            {/* smoke right at the bottom edge, where the body picture ends (like the reference poster) */}
+            <div
+              style={{
+                position: 'absolute',
+                left: '-16%',
+                right: '-16%',
+                bottom: '-7%',
+                height: '44%',
+                pointerEvents: 'none',
+                zIndex: 1,
+                background: [
+                  'radial-gradient(58% 70% at 46% 70%, rgba(255,255,255,.34), transparent 72%)',
+                  `radial-gradient(82% 82% at 54% 78%, ${th.line}59, transparent 76%)`,
+                  'linear-gradient(to top, rgba(6,7,9,.96) 0%, rgba(6,7,9,.6) 32%, transparent 72%)',
+                ].join(','),
+                filter: 'blur(5px)',
+              }}
             />
           </div>
         )
