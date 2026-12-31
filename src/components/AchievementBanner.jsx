@@ -3,12 +3,10 @@
  * Player placement follows the reference poster: one big cutout at the top
  * center, two at the sides, one in front in the middle, two at the bottom.
  */
+import LineupPoster from './LineupPoster'
+import { BANNER_THEMES } from './posterThemes'
 
-export const BANNER_THEMES = {
-  green: { name: 'Green', head: '#0a6b57', block: '#08755c', line: '#12b98c' },
-  blue: { name: 'Blue', head: '#1d4a9a', block: '#0f3f9e', line: '#2d66dc' },
-  red: { name: 'Red', head: '#8c1111', block: '#a31212', line: '#e23b3b' },
-}
+export { BANNER_THEMES }
 
 // top/width/height are in cqw (percent of the poster width), so the poster scales as one piece.
 export const BANNER_SLOTS = [
@@ -31,6 +29,10 @@ export const emptyBanner = (event) => ({
 })
 
 export default function AchievementBanner({ banner, event, orgName = 'Nightmare Esports', orgLogo = null, className = '', footerTag = 'ORGANIZE BY' }) {
+  // lineup posters use their own "starting lineup" design
+  if (footerTag === 'OFFICIAL LINEUP') {
+    return <LineupPoster banner={banner} orgName={orgName} orgLogo={orgLogo} className={className} />
+  }
   const th = BANNER_THEMES[banner?.theme] || BANNER_THEMES.blue
   const title = String(banner?.title || event?.title || '').toUpperCase()
   const tournament = String(banner?.tournament || '').toUpperCase()

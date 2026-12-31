@@ -4,9 +4,10 @@ import { supabase } from '../../lib/supabase'
 import { useSettings } from '../../context/SettingsContext'
 import { ErrorBox, Field, Modal } from '../../components/ui'
 import ImageField from '../../components/ImageField'
-import AchievementBanner, { BANNER_SLOTS, BANNER_THEMES, emptyBanner } from '../../components/AchievementBanner'
+import LineupPoster from '../../components/LineupPoster'
+import { BANNER_SLOTS, BANNER_THEMES, emptyBanner } from '../../components/AchievementBanner'
 
-/** Design a team poster for one lineup (same layout as the achievement banner). */
+/** Design a team poster for one lineup (starting-lineup rows with face photo, role and name). */
 export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
   const { settings } = useSettings()
   const [f, setF] = useState(() => {
@@ -20,29 +21,31 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
       achievement: b.achievement ?? base.achievement,
       note: b.note ?? '',
       logo_url: b.logo_url ?? base.logo_url,
-      players: BANNER_SLOTS.map((_, i) => ({ name: '', photo_url: null, ...(b.players?.[i] || {}) })),
+      players: BANNER_SLOTS.map((_, i) => ({ name: '', role: '', photo_url: null, ...(b.players?.[i] || {}) })),
     }
   })
   const [roster, setRoster] = useState([])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
-  // load this lineup's active players; if no poster exists yet, place them in the slots automatically
+  // load this lineup's active players; if no poster exists yet, place them in the rows automatically
   useEffect(() => {
     let alive = true
-    supabase.from('profiles').select('ign, full_name, avatar_url').eq('role', 'player').eq('lineup_id', lineup.id).neq('status', 'inactive').order('sort_order')
+    supabase.from('profiles').select('ign, full_name, player_role, avatar_url').eq('role', 'player').eq('lineup_id', lineup.id).neq('status', 'inactive').order('sort_order')
       .then(({ data }) => {
         if (!alive) return
         const list = data || []
         setRoster(list)
         setF((prev) => {
-          const hasPlayers = prev.players.some((p) => p?.photo_url)
+          const hasPlayers = prev.players.some((p) => p?.photo_url || p?.name)
           if (hasPlayers) return prev
           return {
             ...prev,
             players: BANNER_SLOTS.map((_, i) => {
               const p = list[i]
-              return p ? { name: p.ign || p.full_name || '', photo_url: p.avatar_url || null } : { name: '', photo_url: null }
+              return p
+                ? { name: p.ign || p.full_name || '', role: p.player_role || 'PLAYER', photo_url: p.avatar_url || null }
+                : { name: '', role: '', photo_url: null }
             }),
           }
         })
@@ -57,7 +60,9 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
     ...prev,
     players: BANNER_SLOTS.map((_, i) => {
       const p = roster[i]
-      return p ? { name: p.ign || p.full_name || '', photo_url: p.avatar_url || null } : { name: '', photo_url: null }
+      return p
+        ? { name: p.ign || p.full_name || '', role: p.player_role || 'PLAYER', photo_url: p.avatar_url || null }
+        : { name: '', role: '', photo_url: null }
     }),
   }))
 
@@ -71,7 +76,7 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
       achievement: (f.achievement || '').trim(),
       note: (f.note || '').trim(),
       logo_url: f.logo_url || null,
-      players: f.players.map((p) => ({ name: p.name || '', photo_url: p.photo_url || null })),
+      players: f.players.map((p) => ({ name: p.name || '', role: p.role || '', photo_url: p.photo_url || null })),
     }
     const { error } = await supabase.from('lineups').update({ poster: payload }).eq('id', lineup.id).select('id').single()
     setBusy(false)
@@ -109,8 +114,8 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
               ))}
             </div>
           </Field>
-          <Field label="Headline (big text at the top, always one line)" hint="For example the lineup name. Shorter text looks bigger.">
-            <input className="input" required maxLength={42} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="NIGHTMARE ESPORTS" />
+          <Field label="Headline (big text at the top, always one line)" hint="For example STARTING 6 or the lineup name.">
+            <input className="input" required maxLength={42} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="STARTING 6" />
           </Field>
           <Field label="Tournament name" hint="Shown above the achievement name.">
             <input className="input" maxLength={42} value={f.tournament || ''} onChange={(e) => setF({ ...f, tournament: e.target.value })} placeholder="PUBG MOBILE GRAND FINAL" />
@@ -125,27 +130,34 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
 
           <div className="rounded-xl border border-ink-600 bg-ink-850 p-3">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-              <div className="label !mb-0">Players (up to 6 cutouts)</div>
+              <div className="label !mb-0">Players (one row each, up to 6)</div>
               <button type="button" className="btn-ghost btn-sm" onClick={useRoster}><Users size={13} /> Load roster players</button>
             </div>
             <p className="mb-3 text-[11px] text-slate-500">
-              Your active lineup players are placed automatically. Upload a transparent PNG cutout for each slot if you want a clean poster look.
+              Row 1 shows at the top. Your active lineup players (name, role, photo) are placed automatically. A clear face photo works best.
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               {BANNER_SLOTS.map((s, i) => (
                 <div key={s.key} className="rounded-lg border border-ink-700 p-2">
-                  <ImageField
-                    label={s.label}
-                    folder={`lineup-${s.key}`}
-                    value={f.players[i]?.photo_url}
-                    onChange={(v) => setPlayer(i, { photo_url: v })}
-                  />
+                  <div className="label">Row {i + 1}</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input className="input text-xs" placeholder="Name" value={f.players[i]?.name || ''} onChange={(e) => setPlayer(i, { name: e.target.value })} />
+                    <input className="input text-xs" placeholder="Role (IGL, Fragger…)" value={f.players[i]?.role || ''} onChange={(e) => setPlayer(i, { role: e.target.value })} />
+                  </div>
+                  <div className="mt-1.5">
+                    <ImageField
+                      label="Photo"
+                      folder={`lineup-${s.key}`}
+                      value={f.players[i]?.photo_url}
+                      onChange={(v) => setPlayer(i, { photo_url: v })}
+                    />
+                  </div>
                   <select
                     className="input mt-1.5 text-xs"
                     value=""
                     onChange={(e) => {
                       const p = roster.find((r) => (r.ign || r.full_name) === e.target.value)
-                      if (p) setPlayer(i, { name: p.ign || p.full_name || '', photo_url: p.avatar_url || null })
+                      if (p) setPlayer(i, { name: p.ign || p.full_name || '', role: p.player_role || 'PLAYER', photo_url: p.avatar_url || null })
                     }}
                   >
                     <option value="">Use a lineup player…</option>
@@ -156,7 +168,7 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
                 </div>
               ))}
             </div>
-            <button type="button" className="btn-ghost btn-sm mt-2" onClick={() => setF({ ...f, players: BANNER_SLOTS.map(() => ({ name: '', photo_url: null })) })}>
+            <button type="button" className="btn-ghost btn-sm mt-2" onClick={() => setF({ ...f, players: BANNER_SLOTS.map(() => ({ name: '', role: '', photo_url: null })) })}>
               Clear all players
             </button>
           </div>
@@ -172,7 +184,7 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
         <div className="order-first lg:order-last">
           <div className="label">Live preview</div>
           <div className="mx-auto max-w-[300px]">
-            <AchievementBanner banner={f} orgName={orgName} orgLogo={settings.logo_url} footerTag="OFFICIAL LINEUP" />
+            <LineupPoster banner={f} orgName={orgName} orgLogo={settings.logo_url} />
           </div>
           <p className="mt-2 text-center text-[11px] text-slate-500">This poster shows on the home page and on the lineup page.</p>
         </div>
