@@ -3,7 +3,7 @@ import { BANNER_THEMES } from './posterThemes'
 /**
  * Lineup poster (3:4) — "starting lineup" style like the reference:
  * dark textured background, big italic title, one row per player with the
- * face photo on the left, role label and the name in the middle.
+ * face photo on the left and the player name starting right after it.
  */
 export default function LineupPoster({ banner, orgName = 'Nightmare Esports', orgLogo = null, className = '' }) {
   const th = BANNER_THEMES[banner?.theme] || BANNER_THEMES.blue
@@ -17,7 +17,7 @@ export default function LineupPoster({ banner, orgName = 'Nightmare Esports', or
 
   // one line only: size follows the text length so it always fits
   const tSize = Math.min(12, 86 / Math.max(6, title.length * 0.82))
-  const nameSize = rows.length > 4 ? 4.6 : rows.length > 3 ? 5.4 : 6.2
+  const baseNameSize = rows.length > 4 ? 5.4 : rows.length > 3 ? 6.2 : 7
 
   return (
     <div
@@ -71,12 +71,12 @@ export default function LineupPoster({ banner, orgName = 'Nightmare Esports', or
         </div>
       </div>
 
-      {/* player rows */}
-      <div className="absolute flex flex-col" style={{ left: '4cqw', right: '4cqw', top: '17.5cqw', bottom: '31cqw', gap: '1.4cqw', zIndex: 2 }}>
+      {/* player rows: face photo on the left, name starts right after it */}
+      <div className="absolute flex flex-col" style={{ left: '4cqw', right: '4cqw', top: '17.5cqw', bottom: '35cqw', gap: '1.4cqw', zIndex: 2 }}>
         {rows.map((p, i) => {
-          const parts = String(p.name || '').trim().split(/\s+/).filter(Boolean)
-          const first = (parts[0] || `PLAYER ${i + 1}`).toUpperCase()
-          const rest = parts.slice(1).join(' ').toUpperCase()
+          const name = String(p.name || `PLAYER ${i + 1}`).trim().toUpperCase()
+          // shrink only when the name is long, so it never gets cut with "..."
+          const nameSize = Math.min(baseNameSize, 52 / Math.max(6, name.length * 0.66))
           return (
             <div
               key={i}
@@ -90,7 +90,7 @@ export default function LineupPoster({ banner, orgName = 'Nightmare Esports', or
               {/* left accent */}
               <div style={{ position: 'absolute', left: 0, top: '18%', bottom: '18%', width: '.7cqw', background: th.line, zIndex: 3 }} />
               {/* face photo */}
-              <div style={{ position: 'relative', width: '36%', height: '100%', flexShrink: 0, overflow: 'hidden', background: 'linear-gradient(120deg, #1b1d22, #0c0d10)' }}>
+              <div style={{ position: 'relative', width: '33%', height: '100%', flexShrink: 0, overflow: 'hidden', background: 'linear-gradient(120deg, #1b1d22, #0c0d10)' }}>
                 {p.photo_url && (
                   <img
                     src={p.photo_url}
@@ -99,26 +99,25 @@ export default function LineupPoster({ banner, orgName = 'Nightmare Esports', or
                   />
                 )}
                 {/* fade the right edge of the photo into the row */}
-                <div style={{ position: 'absolute', inset: 0, backgroundImage: 'linear-gradient(90deg, rgba(10,11,14,.15) 0%, rgba(10,11,14,.35) 55%, #101114 100%)' }} />
+                <div style={{ position: 'absolute', inset: 0, backgroundImage: 'linear-gradient(90deg, rgba(10,11,14,.1) 0%, rgba(10,11,14,.3) 55%, #101114 100%)' }} />
               </div>
-              {/* role */}
-              <div style={{ width: '22%', flexShrink: 0, paddingLeft: '2cqw', zIndex: 2 }}>
-                <div style={{ height: '.22cqw', background: 'rgba(255,255,255,.55)', marginBottom: '.7cqw', width: '80%' }} />
-                <div style={{ fontFamily: 'cursive', fontSize: '2.1cqw', fontWeight: 700, letterSpacing: '.04em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {(p.role || 'PLAYER').toUpperCase()}
+              {/* name */}
+              <div style={{ flex: 1, minWidth: 0, paddingLeft: '3cqw', paddingRight: '2cqw', zIndex: 2 }}>
+                <div
+                  className="font-display font-extrabold uppercase"
+                  style={{
+                    fontSize: `${nameSize}cqw`,
+                    lineHeight: 1,
+                    letterSpacing: '.03em',
+                    color: '#fff',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textShadow: '0 .25cqw .8cqw rgba(0,0,0,.6)',
+                  }}
+                >
+                  {name}
                 </div>
-                <div style={{ height: '.22cqw', background: 'rgba(255,255,255,.55)', marginTop: '.7cqw', width: '80%' }} />
-              </div>
-              {/* name: first word white bold, rest in theme italic (like the handwritten surname) */}
-              <div style={{ flex: 1, minWidth: 0, paddingRight: '1.5cqw', zIndex: 2, lineHeight: 0.95 }}>
-                <div className="font-display font-extrabold uppercase" style={{ fontSize: `${nameSize}cqw`, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', letterSpacing: '.02em' }}>
-                  {first}
-                </div>
-                {rest && (
-                  <div className="font-display font-extrabold uppercase italic" style={{ fontSize: `${nameSize * 0.82}cqw`, color: th.line, marginTop: '-.35cqw', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', letterSpacing: '.02em' }}>
-                    {rest}
-                  </div>
-                )}
+                <div style={{ height: '.22cqw', width: '38%', background: th.line, marginTop: '.8cqw', opacity: 0.9 }} />
               </div>
             </div>
           )
@@ -128,46 +127,68 @@ export default function LineupPoster({ banner, orgName = 'Nightmare Esports', or
         )}
       </div>
 
-      {/* tournament name + achievement ribbon + note, above the footer */}
-      <div className="absolute left-0 right-0 flex flex-col items-center text-center" style={{ bottom: '13.5cqw', padding: '0 5cqw', zIndex: 3 }}>
-        {tournament && (
-          <div className="font-display font-extrabold uppercase" style={{ fontSize: '2.9cqw', lineHeight: 1.05, letterSpacing: '.16em', color: th.line, marginBottom: '.8cqw', textShadow: '0 .3cqw .8cqw rgba(0,0,0,.75)' }}>
-            {tournament}
-          </div>
-        )}
-        {achievement && (
-          <div
-            className="inline-block font-display font-extrabold uppercase"
-            style={{
-              fontSize: '4cqw',
-              lineHeight: 1.05,
-              letterSpacing: '.14em',
-              color: '#fff',
-              background: `linear-gradient(90deg, transparent, ${th.block} 12%, ${th.block} 88%, transparent)`,
-              borderTop: `.25cqw solid ${th.line}`,
-              borderBottom: `.25cqw solid ${th.line}`,
-              padding: '.8cqw 3cqw',
-              textShadow: '0 .3cqw .8cqw rgba(0,0,0,.6)',
-            }}
-          >
-            {achievement}
-          </div>
-        )}
-        {note && (
-          <div style={{ marginTop: '1cqw', fontSize: '2.1cqw', letterSpacing: '.16em', textTransform: 'uppercase', color: 'rgba(255,255,255,.72)' }}>{note}</div>
-        )}
-      </div>
+      {/* bottom panel: tournament name, achievement ribbon, note */}
+      {(tournament || achievement || note) && (
+        <div
+          className="absolute left-[4cqw] right-[4cqw] flex flex-col items-center text-center"
+          style={{
+            bottom: '10cqw',
+            zIndex: 3,
+            padding: '2cqw 3cqw 2.2cqw',
+            borderRadius: '1.2cqw',
+            border: '1px solid rgba(255,255,255,.08)',
+            background: 'linear-gradient(180deg, rgba(12,13,17,.75), rgba(8,9,12,.9))',
+            boxShadow: `0 -.2cqw 0 ${th.line}`,
+          }}
+        >
+          {tournament && (
+            <div className="flex w-full items-center justify-center gap-[1.6cqw]" style={{ marginBottom: '1.2cqw' }}>
+              <span style={{ flex: 1, height: '.18cqw', background: `linear-gradient(90deg, transparent, ${th.line})`, maxWidth: '22%' }} />
+              <span className="font-display font-extrabold uppercase" style={{ fontSize: '2.5cqw', lineHeight: 1.05, letterSpacing: '.18em', color: th.line, whiteSpace: 'nowrap' }}>
+                {tournament}
+              </span>
+              <span style={{ flex: 1, height: '.18cqw', background: `linear-gradient(90deg, ${th.line}, transparent)`, maxWidth: '22%' }} />
+            </div>
+          )}
+          {achievement && (
+            <div
+              className="inline-block font-display font-extrabold uppercase"
+              style={{
+                fontSize: '3.9cqw',
+                lineHeight: 1.05,
+                letterSpacing: '.12em',
+                color: '#fff',
+                background: `linear-gradient(90deg, transparent, ${th.block} 10%, ${th.block} 90%, transparent)`,
+                borderTop: `.22cqw solid ${th.line}`,
+                borderBottom: `.22cqw solid ${th.line}`,
+                padding: '.75cqw 3cqw',
+                maxWidth: '100%',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {achievement}
+            </div>
+          )}
+          {note && (
+            <div style={{ marginTop: '1cqw', fontSize: '2cqw', letterSpacing: '.16em', textTransform: 'uppercase', color: 'rgba(255,255,255,.68)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
+              {note}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* footer: org on the left, team logo on the right */}
-      <div className="absolute left-0 right-0 bottom-0 flex items-center justify-between" style={{ padding: '2cqw 4.5cqw 2.6cqw', zIndex: 3 }}>
+      <div className="absolute left-0 right-0 bottom-0 flex items-center justify-between" style={{ padding: '1.8cqw 4.5cqw 2.4cqw', zIndex: 3 }}>
         <div className="flex min-w-0 items-center gap-[1.8cqw]">
-          {orgLogo && <img src={orgLogo} alt="" style={{ height: '7cqw', width: '7cqw', objectFit: 'contain', filter: 'drop-shadow(0 0 1cqw rgba(255,255,255,.25))' }} />}
+          {orgLogo && <img src={orgLogo} alt="" style={{ height: '6.5cqw', width: '6.5cqw', objectFit: 'contain', filter: 'drop-shadow(0 0 1cqw rgba(255,255,255,.25))' }} />}
           <div className="min-w-0 text-left">
-            <div className="font-display font-extrabold uppercase" style={{ fontSize: '2.8cqw', lineHeight: 1.05, letterSpacing: '.1em', color: '#fff' }}>{orgName}</div>
-            <div style={{ fontSize: '1.5cqw', letterSpacing: '.24em', color: th.line, marginTop: '.4cqw' }}>OFFICIAL LINEUP</div>
+            <div className="font-display font-extrabold uppercase" style={{ fontSize: '2.7cqw', lineHeight: 1.05, letterSpacing: '.1em', color: '#fff' }}>{orgName}</div>
+            <div style={{ fontSize: '1.45cqw', letterSpacing: '.24em', color: th.line, marginTop: '.4cqw' }}>OFFICIAL LINEUP</div>
           </div>
         </div>
-        {logo && <img src={logo} alt="" style={{ height: '8cqw', width: '14cqw', objectFit: 'contain', filter: 'drop-shadow(0 1cqw 1.4cqw rgba(0,0,0,.7))' }} />}
+        {logo && <img src={logo} alt="" style={{ height: '7.5cqw', width: '13cqw', objectFit: 'contain', filter: 'drop-shadow(0 1cqw 1.4cqw rgba(0,0,0,.7))' }} />}
       </div>
     </div>
   )
