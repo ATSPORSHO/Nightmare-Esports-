@@ -29,7 +29,7 @@ export const emptyBanner = (event) => ({
   players: BANNER_SLOTS.map(() => ({ name: '', photo_url: null })),
 })
 
-export default function AchievementBanner({ banner, event, orgName = 'Nightmare Esports', orgLogo = null, className = '' }) {
+export default function AchievementBanner({ banner, event, orgName = 'Nightmare Esports', orgLogo = null, className = '', footerTag = 'ORGANIZE BY' }) {
   const th = BANNER_THEMES[banner?.theme] || BANNER_THEMES.blue
   const title = String(banner?.title || event?.title || '').toUpperCase()
   const achievement = String(banner?.achievement || '').toUpperCase()
@@ -157,7 +157,7 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
             <div className="font-display font-extrabold uppercase" style={{ fontSize: '2.9cqw', lineHeight: 1.05, letterSpacing: '.1em', color: '#fff' }}>
               {orgName}
             </div>
-            <div style={{ fontSize: '1.6cqw', letterSpacing: '.24em', color: th.line, marginTop: '.5cqw' }}>ORGANIZE BY</div>
+            <div style={{ fontSize: '1.6cqw', letterSpacing: '.24em', color: th.line, marginTop: '.5cqw' }}>{footerTag}</div>
           </div>
         </div>
         {logo && (

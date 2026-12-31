@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Plus, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Pencil, Trash2, Image as ImageIcon } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useData } from '../../lib/hooks'
 import { useLineup } from '../../context/LineupContext'
 import { Card, ErrorBox, Field, Modal, Spinner } from '../../components/ui'
 import ImageField from '../../components/ImageField'
+import LineupPosterEditor from './LineupPosterEditor'
 
 const slugify = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 
@@ -12,6 +13,7 @@ export default function LineupsAdmin() {
   const { reload: reloadCtx } = useLineup()
   const { data, loading, error, reload } = useData(() => supabase.from('lineups').select('*').order('sort').order('name'))
   const [editing, setEditing] = useState(null)
+  const [posterFor, setPosterFor] = useState(null)
   const refresh = () => { reload(); reloadCtx() }
 
   const remove = async (l) => {
@@ -42,6 +44,7 @@ export default function LineupsAdmin() {
                 <label className="flex items-center gap-1.5 text-xs text-slate-400" title="Visitors who are not logged in can see this lineup and its players">
                   <input type="checkbox" checked={!!l.is_public} onChange={() => togglePublic(l)} className="h-4 w-4 accent-[rgb(var(--accent))]" /> public
                 </label>
+                <button className="btn-ghost btn-sm" title="Design lineup poster" onClick={() => setPosterFor(l)}><ImageIcon size={13} /> Poster</button>
                 <button className="btn-ghost btn-sm" onClick={() => setEditing(l)}><Pencil size={13} /></button>
                 <button className="btn-ghost btn-sm text-red-300" onClick={() => remove(l)}><Trash2 size={13} /></button>
               </li>
@@ -51,6 +54,7 @@ export default function LineupsAdmin() {
         )}
       </Card>
       {editing && <Form row={editing} count={data?.length || 0} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh() }} />}
+      {posterFor && <LineupPosterEditor lineup={posterFor} onClose={() => setPosterFor(null)} onSaved={() => { setPosterFor(null); refresh() }} />}
     </div>
   )
 }
