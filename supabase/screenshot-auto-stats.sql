@@ -14,7 +14,6 @@ declare
   v_pid uuid;
   v_line uuid;
   v_mid uuid;
-  v_sch_date date;
   v_sch_tour text;
   v_sch_line uuid;
   v_place int;
@@ -27,7 +26,7 @@ begin
   if new.extracted is null or jsonb_typeof(new.extracted->'images') <> 'array' then return new; end if;
 
   if new.schedule_id is not null then
-    select match_date, tournament, lineup_id into v_sch_date, v_sch_tour, v_sch_line
+    select tournament, lineup_id into v_sch_tour, v_sch_line
     from match_schedule where id = new.schedule_id;
   end if;
 
@@ -45,8 +44,8 @@ begin
       from profiles pr
       where pr.role = 'player'
         and coalesce(pr.status, 'active') <> 'inactive'
-        and regexp_replace(lower(coalesce(nullif(pr.ign, ''), pr.full_name, '')), '[^a-z0-9]', '', 'g')
-          = regexp_replace(lower(p->>'name'), '[^a-z0-9]', '', 'g')
+        and translate(regexp_replace(lower(coalesce(nullif(pr.ign, ''), pr.full_name, '')), '[^a-z0-9]', '', 'g'), 'o', '0')
+          = translate(regexp_replace(lower(p->>'name'), '[^a-z0-9]', '', 'g'), 'o', '0')
       order by (pr.ign is not null) desc, pr.sort_order
       limit 1;
 
@@ -64,7 +63,8 @@ begin
           when v_place between 7 and 8 then 1
           else 0
         end;
-        v_played := coalesce(v_sch_date, current_date);
+        -- result is recorded on the day it is submitted, even if the schedule slot is later
+        v_played := current_date;
         v_tour := coalesce(nullif(new.tournament, ''), nullif(v_sch_tour, ''), 'Scrims');
 
         insert into matches (played_on, tournament, map, placement, points, kills, notes, lineup_id)
