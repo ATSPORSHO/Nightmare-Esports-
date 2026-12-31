@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
-import { Palette, Users, CalendarClock, Zap, Mail, Inbox, Flame, Trophy, ClipboardList, Radio } from 'lucide-react'
+import { Palette, Users, CalendarClock, Zap, Mail, Inbox, Flame, Trophy, ClipboardList, Radio, MessageCircle } from 'lucide-react'
 import { PageHeader } from '../components/ui'
 import Branding from './admin/Branding'
 import PlayersAdmin from './admin/PlayersAdmin'
@@ -12,6 +12,7 @@ import EventsAdmin from './admin/EventsAdmin'
 import TournamentsAdmin from './admin/TournamentsAdmin'
 import RegistrationsAll from './admin/RegistrationsAll'
 import BroadcastAdmin from './admin/BroadcastAdmin'
+import WhatsAppAdmin from './admin/WhatsAppAdmin'
 
 const TABS = [
   { key: 'branding', label: 'Branding & Access', icon: Palette, C: Branding },
@@ -25,6 +26,7 @@ const TABS = [
   { key: 'actions', label: 'Quick Actions', icon: Zap, C: QuickActionsAdmin },
   { key: 'reminders', label: 'Reminders', icon: Mail, C: RemindersAdmin },
   { key: 'submissions', label: 'Submissions', icon: Inbox, C: SubmissionsAdmin },
+  { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle, C: WhatsAppAdmin },
 ]
 
 export default function Admin() {
