@@ -365,7 +365,26 @@ export default function Submit() {
                         </Field>
                       </div>
                     )}
-                    <div className="overflow-x-auto">
+                    {/* Mobile: one card per player so nothing scrolls sideways */}
+                    <div className="space-y-2 sm:hidden">
+                      {((f.result?.players) || []).map((p, j) => (
+                        <div key={j} className="rounded-lg border border-ink-700 p-2.5">
+                          <div className="mb-2 flex items-center gap-2">
+                            <span className="shrink-0 text-xs font-semibold text-slate-400">#{j + 1}</span>
+                            <input className="input min-w-0 flex-1" value={p.name ?? ''} onChange={(e) => patchPlayer(f.key, j, 'name', e.target.value)} placeholder="nmPlayer" />
+                            <button type="button" className="btn-ghost btn-sm shrink-0 text-red-300" onClick={() => removePlayer(f.key, j)} aria-label="Remove player"><Trash2 size={13} /></button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <Field label="Eliminations"><input className="input w-full" type="number" inputMode="numeric" min="0" value={p.eliminations ?? 0} onChange={(e) => patchPlayer(f.key, j, 'eliminations', e.target.value)} /></Field>
+                            <Field label="Assists"><input className="input w-full" type="number" inputMode="numeric" min="0" value={p.assists ?? 0} onChange={(e) => patchPlayer(f.key, j, 'assists', e.target.value)} /></Field>
+                            <Field label="Damage"><input className="input w-full" type="number" inputMode="numeric" min="0" value={p.damage ?? 0} onChange={(e) => patchPlayer(f.key, j, 'damage', e.target.value)} /></Field>
+                            <Field label="Survived"><input className="input w-full" value={p.survival ?? ''} onChange={(e) => patchPlayer(f.key, j, 'survival', e.target.value)} placeholder="24.0m" /></Field>
+                            <Field label="Rating"><input className="input w-full" type="number" inputMode="decimal" step="0.1" value={p.rating ?? 0} onChange={(e) => patchPlayer(f.key, j, 'rating', e.target.value)} /></Field>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="hidden overflow-x-auto sm:block">
                       <table className="tbl">
                         <thead>
                           <tr>
