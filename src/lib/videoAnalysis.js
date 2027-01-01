@@ -4,6 +4,8 @@ const MAX_FRAMES = 12
 const MAX_WIDTH = 640
 const OPEN_TIMEOUT = 15000
 const SEEK_TIMEOUT = 10000
+const MAX_AUDIO_SEC = 180
+const AUDIO_RATE = 16000
 
 function openVideo(url) {
   return new Promise((resolve, reject) => {
@@ -108,13 +110,77 @@ export async function extractFrames(url, onFrame) {
   }
 }
 
-/** Send frames to the analyze-video edge function and get the coach report. */
+function toBase64(bytes) {
+  let s = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk))
+  }
+  return btoa(s)
+}
+
+// mono 16-bit PCM WAV from float samples
+function toWav(samples, rate) {
+  const bytes = new Uint8Array(44 + samples.length * 2)
+  const dv = new DataView(bytes.buffer)
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)) }
+  str(0, 'RIFF'); dv.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE')
+  str(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true)
+  dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true)
+  str(36, 'data'); dv.setUint32(40, samples.length * 2, true)
+  for (let i = 0; i < samples.length; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]))
+    dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true)
+  }
+  return bytes
+}
+
+/** Grab the clip's voice chat as a small mono WAV (base64). Returns null when there is no usable sound. */
+export async function extractAudio(url) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext
+    if (!AC || !OAC) return null
+    const buf = await (await fetch(url)).arrayBuffer()
+    const ctx = new AC()
+    let decoded
+    try {
+      decoded = await ctx.decodeAudioData(buf.slice(0))
+    } finally {
+      try { ctx.close() } catch { /* ignore */ }
+    }
+    if (!decoded || !decoded.duration || decoded.duration < 0.4) return null
+    const dur = Math.min(decoded.duration, MAX_AUDIO_SEC)
+    const frames = Math.max(1, Math.ceil(dur * AUDIO_RATE))
+    const off = new OAC(1, frames, AUDIO_RATE)
+    const src = off.createBufferSource()
+    src.buffer = decoded
+    src.connect(off.destination)
+    src.start(0, 0, dur)
+    const rendered = await off.startRendering()
+    const samples = rendered.getChannelData(0)
+    // skip silent clips: no voice, no need to send audio
+    let peak = 0
+    for (let i = 0; i < samples.length; i += 8) {
+      const a = Math.abs(samples[i])
+      if (a > peak) peak = a
+    }
+    if (peak < 0.01) return null
+    const wav = toWav(samples, AUDIO_RATE)
+    return { mime_type: 'audio/wav', data: toBase64(wav), seconds: Math.round(dur) }
+  } catch {
+    return null
+  }
+}
+
+/** Send frames and voice audio to the analyze-video edge function and get the coach report. */
 export async function analyzeClip(url, { onFrame } = {}) {
   const { frames, duration } = await extractFrames(url, onFrame)
   if (!frames.length) throw new Error('Could not read frames from this clip.')
+  const audio = await extractAudio(url)
 
   const { data, error } = await supabase.functions.invoke('analyze-video', {
-    body: { frames, duration },
+    body: { frames, duration, audio },
   })
 
   if (error) {
@@ -135,5 +201,6 @@ export async function analyzeClip(url, { onFrame } = {}) {
   return {
     summary: data.result?.summary || '',
     moments: Array.isArray(data.result?.moments) ? data.result.moments : [],
+    audio_used: Boolean(data.result?.audio_used),
   }
 }
