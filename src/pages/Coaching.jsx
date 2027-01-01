@@ -386,6 +386,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
     // zone tool: tap inside a zone circle draws a new circle there, drag moves the circle
     if (drawInside && tool === 'zone') {
       if (!canEdit || e.button !== 0) return
+      e.stopPropagation()
       const el = mapRef.current
       if (!el) return
       const startPtr = posFromEvent(e, el)
@@ -624,23 +625,38 @@ function MapCanvas({ lineup, canEdit, profile }) {
 
             {/* zone circles */}
             {mapMarks.filter((m) => m.type === 'zone').map((m) => {
-              const color = teamColor(m.team, ourTeam)
               const sel = selected?.id === m.id
               return (
-                <circle
+                <g
                   key={m.id}
-                  cx={m.x}
-                  cy={m.y}
-                  r={markRadius(m)}
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeOpacity={sel ? 1 : 0.85}
-                  strokeWidth={sel ? 3.5 : 2}
-                  strokeDasharray="4 3"
-                  vectorEffect="non-scaling-stroke"
-                  style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
+                  style={{ cursor: canEdit ? 'move' : 'pointer' }}
                   onPointerDown={startMove(m, true)}
-                />
+                >
+                  {/* wide invisible grab ring so a drag never misses the thin outline */}
+                  <circle
+                    cx={m.x}
+                    cy={m.y}
+                    r={markRadius(m)}
+                    fill="none"
+                    stroke="#000"
+                    strokeOpacity="0"
+                    strokeWidth="18"
+                    vectorEffect="non-scaling-stroke"
+                    style={{ pointerEvents: 'stroke' }}
+                  />
+                  <circle
+                    cx={m.x}
+                    cy={m.y}
+                    r={markRadius(m)}
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeOpacity={sel ? 1 : 0.85}
+                    strokeWidth={sel ? 3.5 : 2}
+                    strokeDasharray="4 3"
+                    vectorEffect="non-scaling-stroke"
+                    style={{ pointerEvents: 'none' }}
+                  />
+                </g>
               )
             })}
 
@@ -651,7 +667,19 @@ function MapCanvas({ lineup, canEdit, profile }) {
               const color = teamColor(m.team, ourTeam)
               const sel = selected?.id === m.id
               return (
-                <g key={m.id} style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }} onPointerDown={startMove(m)}>
+                <g key={m.id} style={{ cursor: canEdit ? 'move' : 'pointer' }} onPointerDown={startMove(m)}>
+                  {/* wide invisible grab line so a drag never misses the thin path */}
+                  <polyline
+                    points={pointsStr(pts)}
+                    fill="none"
+                    stroke="#000"
+                    strokeOpacity="0"
+                    strokeWidth="18"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                    style={{ pointerEvents: 'stroke' }}
+                  />
                   <polyline
                     points={pointsStr(pts)}
                     fill="none"
@@ -660,8 +688,9 @@ function MapCanvas({ lineup, canEdit, profile }) {
                     strokeDasharray="5 3"
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
+                    style={{ pointerEvents: 'none' }}
                   />
-                  <polygon points={arrowPoints(pts[0], pts[pts.length - 1])} fill={sel ? '#ffffff' : color} />
+                  <polygon points={arrowPoints(pts[0], pts[pts.length - 1])} fill={sel ? '#ffffff' : color} style={{ pointerEvents: 'none' }} />
                 </g>
               )
             })}
@@ -673,19 +702,35 @@ function MapCanvas({ lineup, canEdit, profile }) {
               const color = teamColor(m.team, ourTeam)
               const sel = selected?.id === m.id
               return (
-                <polyline
+                <g
                   key={m.id}
-                  points={pointsStr(pts)}
-                  fill="none"
-                  stroke={sel ? '#ffffff' : color}
-                  strokeWidth={sel ? 4 : 3}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  vectorEffect="non-scaling-stroke"
-                  opacity="0.95"
-                  style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
+                  style={{ cursor: canEdit ? 'move' : 'pointer' }}
                   onPointerDown={startMove(m)}
-                />
+                >
+                  {/* wide invisible grab line so a drag never misses the stroke */}
+                  <polyline
+                    points={pointsStr(pts)}
+                    fill="none"
+                    stroke="#000"
+                    strokeOpacity="0"
+                    strokeWidth="18"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                    style={{ pointerEvents: 'stroke' }}
+                  />
+                  <polyline
+                    points={pointsStr(pts)}
+                    fill="none"
+                    stroke={sel ? '#ffffff' : color}
+                    strokeWidth={sel ? 4 : 3}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                    opacity="0.95"
+                    style={{ pointerEvents: 'none' }}
+                  />
+                </g>
               )
             })}
 
@@ -815,7 +860,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
             ))}
           </div>
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-            Drop: click on the map to place a drop marker. Add more drops for a split drop. Zone: drag to draw the circle. Drag a zone circle to move it, or tap inside it to draw a new circle. Pencil: drag to draw. Flight path: drag from start to end. Drag any marker to move it. Use Move map to drag the map.
+            Drop: click on the map to place a drop marker. Add more drops for a split drop. Zone: drag to draw the circle. Drag a zone circle near its ring to move it, or tap inside it to draw a new circle. Pencil: drag to draw. Flight path: drag from start to end. Drag any marker, circle ring, pencil line or flight line to move it. Use Move map to drag the map.
           </p>
           {canEdit && (
             <div className="mt-3 flex gap-2">
