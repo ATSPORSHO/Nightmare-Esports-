@@ -3,13 +3,14 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import {
   Sparkles, Map as MapIcon, Video, Undo2, Trash2, Target, Upload, ChevronLeft, ChevronRight,
   Users, Loader2, AlertTriangle, Lightbulb, RefreshCw, X, CheckCircle2, BookOpen, Search,
+  ZoomIn, ZoomOut, RotateCcw,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
 import { useLineup } from '../context/LineupContext'
 import { Spinner } from '../components/ui'
-import { analyzeClip } from '../lib/videoAnalysis'
+import { VideoAnalysis, Knowledge } from '../components/CoachingTabs'
 import erangel from '../assets/maps/erangel.jpg'
 import miramar from '../assets/maps/miramar.jpg'
 import rondo from '../assets/maps/rondo.jpg'
@@ -17,7 +18,7 @@ import rondo from '../assets/maps/rondo.jpg'
 const TABS = [
   { key: 'map', label: 'Map Canvas', icon: MapIcon },
   { key: 'video', label: 'Video Analysis', icon: Video },
-  { key: 'knowledge', label: 'Knowledge', icon: BookOpen },
+  { key: 'knowledge', label: 'Tips & Guide', icon: BookOpen },
 ]
 
 const MAPS = [
@@ -37,6 +38,18 @@ const MAP_TOOLS = [
 const DRAG_TOOLS = ['drop', 'zone', 'pencil', 'flight']
 const DEFAULT_RADIUS = { drop: 6, zone: 10 }
 const MAX_RADIUS = { drop: 40, zone: 60 }
+
+const KNOW_CATS = [
+  { key: 'Vehicle', color: '#f5a524' },
+  { key: 'Boat', color: '#06b6d4' },
+  { key: 'Garage', color: '#a855f7' },
+  { key: 'Hovercraft', color: '#2d66dc' },
+  { key: 'Recall', color: '#ec4899' },
+  { key: 'Cluster', color: '#84cc16' },
+  { key: 'Compound', color: '#e11d2e' },
+  { key: 'Building', color: '#f97316' },
+]
+const knowColor = (cat) => (KNOW_CATS.find((c) => c.key === cat) || KNOW_CATS[0]).color
 
 const TEAM_COLORS = ['#e11d2e', '#f5a524', '#2d66dc', '#12b98c', '#a855f7', '#ec4899', '#06b6d4', '#84cc16']
 
@@ -170,6 +183,16 @@ function MapCanvas({ lineup, canEdit, profile }) {
   const draftRef = useRef(null)
   const mapRef = useRef(null)
   const moveRef = useRef(null)
+  const [zoom, setZoom] = useState(1)
+  const [inside, setInside] = useState(false)
+  const [know, setKnow] = useState([])
+  const [hiddenCats, setHiddenCats] = useState({})
+  const [knowCat, setKnowCat] = useState('Vehicle')
+  const [knowLabel, setKnowLabel] = useState('')
+  const [placing, setPlacing] = useState(false)
+  const [selKnow, setSelKnow] = useState(null)
+  const [editLabel, setEditLabel] = useState('')
+  const [editCat, setEditCat] = useState('Vehicle')
 
   const displayName = profile?.ign || profile?.full_name || ''
   const map = MAPS.find((m) => m.key === mapKey) || MAPS[0]
@@ -222,10 +245,42 @@ function MapCanvas({ lineup, canEdit, profile }) {
     return () => { supabase.removeChannel(ch) }
   }, [lineupId, profile?.id, displayName])
 
+  // knowledge layer: map points saved in coach_knowledge
+  useEffect(() => {
+    let alive = true
+    const base = supabase.from('coach_knowledge').select('*').order('created_at', { ascending: true })
+    const q = lineupId ? base.eq('lineup_id', lineupId) : base.is('lineup_id', null)
+    q.then(({ data, error }) => {
+      if (!alive) return
+      if (error) setKnow([])
+      else setKnow(data || [])
+    })
+    return () => { alive = false }
+  }, [lineupId])
+
+  useEffect(() => {
+    if (!lineupId) return undefined
+    const ch = supabase.channel(`coach-know-${lineupId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'coach_knowledge', filter: `lineup_id=eq.${lineupId}` }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          setKnow((prev) => (prev.some((k) => k.id === payload.new.id) ? prev : [...prev, payload.new]))
+        } else if (payload.eventType === 'UPDATE') {
+          setKnow((prev) => prev.map((k) => (k.id === payload.new.id ? payload.new : k)))
+        } else if (payload.eventType === 'DELETE') {
+          setKnow((prev) => prev.filter((k) => k.id !== payload.old.id))
+          setSelKnow((s) => (s?.id === payload.old.id ? null : s))
+        }
+      })
+      .subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [lineupId])
+
   const mapMarks = useMemo(
     () => marks.filter((m) => m.map === mapKey).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))),
     [marks, mapKey]
   )
+
+  const knowOnMap = useMemo(() => know.filter((k) => k.map === mapKey), [know, mapKey])
 
   const teams = useMemo(() => {
     const list = [ourTeam, ...activeLineups.map((l) => l.name)]
@@ -271,10 +326,23 @@ function MapCanvas({ lineup, canEdit, profile }) {
     if (data) setMarks((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data]))
   }
 
+  const insertKnowledge = async (p) => {
+    setErr('')
+    const label = knowLabel.trim() || knowCat
+    const { data, error } = await supabase.from('coach_knowledge').insert({
+      lineup_id: lineupId, map: mapKey, cat: knowCat, label, x: p.x, y: p.y, author: displayName || null,
+    }).select().single()
+    if (error) { setErr(error.message); return }
+    if (data) setKnow((prev) => (prev.some((k) => k.id === data.id) ? prev : [...prev, data]))
+    setPlacing(false)
+    setKnowLabel('')
+  }
+
   const handlePointerDown = async (e) => {
     if (!canEdit || e.button !== 0) return
     const el = e.currentTarget
     const p = posFromEvent(e, el)
+    if (placing) { await insertKnowledge(p); return }
     setSelected(null)
     if (!DRAG_TOOLS.includes(tool)) {
       await insertMark({ type: tool, x: p.x, y: p.y })
@@ -325,14 +393,18 @@ function MapCanvas({ lineup, canEdit, profile }) {
 
   const cancelDraft = () => { draftRef.current = null; setDraft(null) }
 
-  // drag an existing marker to move it
-  const startMove = (m) => (e) => {
+  // drag an existing marker (or knowledge point) to move it
+  const startMove = (item, kind = 'mark') => (e) => {
+    // when this is on, a click inside an existing circle starts a new circle instead
+    if (kind === 'mark' && inside && (tool === 'drop' || tool === 'zone')) return
     e.stopPropagation()
     if (!canEdit || e.button !== 0) return
     const el = mapRef.current
     if (!el) return
-    setSelected(m)
-    moveRef.current = { mark: m, orig: m, startPtr: posFromEvent(e, el), dx: 0, dy: 0, moved: false }
+    if (kind === 'knowledge') setSelKnow(item)
+    else setSelected(item)
+    moveRef.current = { item, kind, orig: item, startPtr: posFromEvent(e, el), dx: 0, dy: 0, moved: false }
+    const replace = (list, id, val) => list.map((x) => (x.id === id ? val : x))
     const onMove = (ev) => {
       const mv = moveRef.current
       if (!mv) return
@@ -343,7 +415,9 @@ function MapCanvas({ lineup, canEdit, profile }) {
       mv.moved = true
       mv.dx = dx
       mv.dy = dy
-      setMarks((prev) => prev.map((x) => (x.id === mv.mark.id ? shiftMark(mv.orig, dx, dy) : x)))
+      const next = shiftMark(mv.orig, dx, dy)
+      if (mv.kind === 'knowledge') setKnow((prev) => replace(prev, mv.item.id, next))
+      else setMarks((prev) => replace(prev, mv.item.id, next))
     }
     const onEnd = () => {
       const mv = moveRef.current
@@ -356,9 +430,11 @@ function MapCanvas({ lineup, canEdit, profile }) {
       const updated = shiftMark(mv.orig, mv.dx, mv.dy)
       const patch = { x: updated.x, y: updated.y }
       if (Array.isArray(updated.points)) patch.points = updated.points
-      supabase.from('coach_marks').update(patch).eq('id', mv.mark.id).then(({ error }) => {
+      const table = mv.kind === 'knowledge' ? 'coach_knowledge' : 'coach_marks'
+      supabase.from(table).update(patch).eq('id', mv.item.id).then(({ error }) => {
         if (error) {
-          setMarks((prev) => prev.map((x) => (x.id === mv.mark.id ? mv.orig : x)))
+          if (mv.kind === 'knowledge') setKnow((prev) => replace(prev, mv.item.id, mv.orig))
+          else setMarks((prev) => replace(prev, mv.item.id, mv.orig))
           setErr(error.message)
         }
       })
@@ -375,6 +451,25 @@ function MapCanvas({ lineup, canEdit, profile }) {
     if (error) { setErr(error.message); return }
     setMarks((prev) => prev.filter((m) => m.id !== id))
     setSelected((s) => (s?.id === id ? null : s))
+  }
+
+  const saveKnow = async () => {
+    if (!selKnow || !canEdit) return
+    setErr('')
+    const label = editLabel.trim() || editCat
+    const { error } = await supabase.from('coach_knowledge').update({ label, cat: editCat }).eq('id', selKnow.id)
+    if (error) { setErr(error.message); return }
+    setKnow((prev) => prev.map((k) => (k.id === selKnow.id ? { ...k, label, cat: editCat } : k)))
+    setSelKnow((s) => (s ? { ...s, label, cat: editCat } : s))
+  }
+
+  const deleteKnow = async (id) => {
+    if (!canEdit) return
+    setErr('')
+    const { error } = await supabase.from('coach_knowledge').delete().eq('id', id)
+    if (error) { setErr(error.message); return }
+    setKnow((prev) => prev.filter((k) => k.id !== id))
+    setSelKnow((s) => (s?.id === id ? null : s))
   }
 
   const undo = async () => {
@@ -400,8 +495,14 @@ function MapCanvas({ lineup, canEdit, profile }) {
 
   const selectedMark = selected ? marks.find((m) => m.id === selected.id) : null
 
+  useEffect(() => {
+    if (selKnow) { setEditLabel(selKnow.label || ''); setEditCat(selKnow.cat) }
+  }, [selKnow?.id])
+
   const hint = !canEdit
     ? 'Log in as a team member to add markers'
+    : placing
+      ? `Click the map to place: ${knowLabel.trim() || knowCat}`
     : tool === 'drop'
       ? 'Drop: click for a circle, drag to set the size. Add more drops for a split drop'
       : tool === 'zone'
@@ -419,7 +520,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
           {MAPS.map((m) => (
             <button
               key={m.key}
-              onClick={() => { setMapKey(m.key); setSelected(null); cancelDraft() }}
+              onClick={() => { setMapKey(m.key); setSelected(null); setSelKnow(null); setPlacing(false); cancelDraft() }}
               className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                 mapKey === m.key ? 'border-accent bg-accent/20 text-white' : 'border-ink-600 text-slate-300 hover:bg-ink-700'
               }`}
@@ -427,7 +528,15 @@ function MapCanvas({ lineup, canEdit, profile }) {
               {m.name}
             </button>
           ))}
-          <span className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-500">
+          <div className="ml-auto flex items-center gap-1">
+            <button type="button" className="rounded-lg border border-ink-600 p-1.5 text-slate-300 hover:bg-ink-700" onClick={() => setZoom((z) => Math.max(1, z - 0.5))} title="Zoom out"><ZoomOut size={13} /></button>
+            <span className="w-9 text-center text-[11px] font-semibold text-slate-300">{Math.round(zoom * 100)}%</span>
+            <button type="button" className="rounded-lg border border-ink-600 p-1.5 text-slate-300 hover:bg-ink-700" onClick={() => setZoom((z) => Math.min(4, z + 0.5))} title="Zoom in"><ZoomIn size={13} /></button>
+            {zoom > 1 && (
+              <button type="button" className="rounded-lg border border-ink-600 p-1.5 text-slate-300 hover:bg-ink-700" onClick={() => setZoom(1)} title="Reset zoom"><RotateCcw size={13} /></button>
+            )}
+          </div>
+          <span className="flex items-center gap-1.5 text-[11px] text-slate-500">
             {online.length > 0 && (
               <span className="flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> {online.length} online
@@ -437,16 +546,17 @@ function MapCanvas({ lineup, canEdit, profile }) {
           </span>
         </div>
 
-        <div
-          ref={mapRef}
-          className={`relative select-none overflow-hidden rounded-xl border border-ink-600 bg-ink-850 ${canEdit ? 'cursor-crosshair' : ''}`}
-          style={{ touchAction: canEdit ? 'none' : undefined }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={cancelDraft}
-        >
-          <img src={map.img} alt={map.name} className="pointer-events-none block h-auto w-full" draggable={false} />
+        <div className={`relative overflow-auto rounded-xl border border-ink-600 bg-ink-850 ${zoom > 1 ? 'max-h-[70vh]' : ''}`}>
+          <div
+            ref={mapRef}
+            className={`relative select-none ${canEdit ? 'cursor-crosshair' : ''}`}
+            style={{ width: `${zoom * 100}%`, touchAction: canEdit ? 'none' : undefined }}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={cancelDraft}
+          >
+            <img src={map.img} alt={map.name} className="pointer-events-none block h-auto w-full" draggable={false} />
           <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
             {/* rotation lines */}
             {Object.entries(rotationByTeam).map(([team, pts]) => (
@@ -476,10 +586,10 @@ function MapCanvas({ lineup, canEdit, profile }) {
                   cx={m.x}
                   cy={m.y}
                   r={markRadius(m)}
-                  fill={color}
-                  fillOpacity={sel ? 0.3 : 0.2}
-                  stroke={sel ? '#ffffff' : color}
-                  strokeWidth={sel ? 3 : 2}
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeOpacity={sel ? 1 : 0.85}
+                  strokeWidth={sel ? 3.5 : 2}
                   vectorEffect="non-scaling-stroke"
                   style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
                   onPointerDown={startMove(m)}
@@ -497,11 +607,11 @@ function MapCanvas({ lineup, canEdit, profile }) {
                   cx={m.x}
                   cy={m.y}
                   r={markRadius(m)}
-                  fill={color}
-                  fillOpacity={sel ? 0.28 : 0.16}
-                  stroke={sel ? '#ffffff' : color}
-                  strokeWidth={sel ? 3 : 2}
-                  strokeDasharray="3 2"
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeOpacity={sel ? 1 : 0.85}
+                  strokeWidth={sel ? 3.5 : 2}
+                  strokeDasharray="4 3"
                   vectorEffect="non-scaling-stroke"
                   style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
                   onPointerDown={startMove(m)}
@@ -621,15 +731,33 @@ function MapCanvas({ lineup, canEdit, profile }) {
               </button>
             )
           })}
-          {mapMarks.filter((m) => m.type === 'drop' && m.team).map((m) => (
-            <span
-              key={`t-${m.id}`}
-              className="pointer-events-none absolute -translate-x-1/2 translate-y-2.5 whitespace-nowrap rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-semibold text-white"
-              style={{ left: `${m.x}%`, top: `${m.y}%` }}
-            >
-              {m.team}
-            </span>
-          ))}
+            {mapMarks.filter((m) => m.type === 'drop' && m.team).map((m) => (
+              <span
+                key={`t-${m.id}`}
+                className="pointer-events-none absolute -translate-x-1/2 translate-y-2.5 whitespace-nowrap rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-semibold text-white"
+                style={{ left: `${m.x}%`, top: `${m.y}%` }}
+              >
+                {m.team}
+              </span>
+            ))}
+
+            {/* knowledge points */}
+            {knowOnMap.filter((k) => !hiddenCats[k.cat]).map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                onPointerDown={startMove(k, 'knowledge')}
+                title={`${k.cat}${k.label ? ` · ${k.label}` : ''}${k.author ? ` (by ${k.author})` : ''}`}
+                className={`absolute z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[9px] font-semibold shadow ${
+                  selKnow?.id === k.id ? 'border-white bg-black/90 text-white' : 'border-white/40 bg-black/70 text-slate-100'
+                } ${canEdit ? 'cursor-move' : ''}`}
+                style={{ left: `${k.x}%`, top: `${k.y}%` }}
+              >
+                <span className="h-1.5 w-1.5 rounded-full" style={{ background: knowColor(k.cat) }} />
+                {k.label || k.cat}
+              </button>
+            ))}
+          </div>
         </div>
 
         {err && (
@@ -677,6 +805,10 @@ function MapCanvas({ lineup, canEdit, profile }) {
               </button>
             ))}
           </div>
+          <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
+            <input type="checkbox" checked={inside} onChange={(e) => setInside(e.target.checked)} className="accent-red-600" />
+            Draw circles inside circles
+          </label>
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
             Drop: click for a circle, drag to set the size. Add more drops for a split drop. Zone: drag to set the circle. Pencil: drag to draw. Flight path: drag from start to end. Drag any marker to move it.
           </p>
@@ -684,6 +816,66 @@ function MapCanvas({ lineup, canEdit, profile }) {
             <div className="mt-3 flex gap-2">
               <button className="btn-ghost btn-sm flex-1" onClick={undo} disabled={!mapMarks.length}><Undo2 size={13} /> Undo</button>
               <button className="btn-ghost btn-sm flex-1 text-red-300" onClick={clearAll} disabled={!mapMarks.length}><Trash2 size={13} /> Clear</button>
+            </div>
+          )}
+        </div>
+
+        <div className="card !p-3">
+          <div className="mb-2 text-xs font-semibold text-white">Knowledge · {map.name}</div>
+          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Show / Hide</div>
+          <div className="grid grid-cols-2 gap-1">
+            {KNOW_CATS.map((c) => (
+              <label key={c.key} className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={!hiddenCats[c.key]}
+                  onChange={(e) => setHiddenCats((h) => ({ ...h, [c.key]: !e.target.checked }))}
+                  className="accent-red-600"
+                />
+                <span className="h-2 w-2 rounded-full" style={{ background: c.color }} />
+                {c.key}
+              </label>
+            ))}
+          </div>
+          {canEdit && (
+            <div className="mt-3 space-y-1.5 border-t border-ink-700 pt-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Add knowledge</div>
+              <select className="input !py-1.5 text-xs" value={knowCat} onChange={(e) => setKnowCat(e.target.value)}>
+                {KNOW_CATS.map((c) => <option key={c.key} value={c.key}>{c.key}</option>)}
+              </select>
+              <input
+                className="input !py-1.5 text-xs"
+                placeholder="Name (e.g. Garage, boat spawn)"
+                value={knowLabel}
+                onChange={(e) => setKnowLabel(e.target.value)}
+              />
+              <button
+                className={`btn-ghost btn-sm w-full ${placing ? 'border-accent text-white' : ''}`}
+                onClick={() => { setPlacing((v) => !v); cancelDraft() }}
+              >
+                {placing ? 'Cancel placing' : 'Place on map'}
+              </button>
+            </div>
+          )}
+          {knowOnMap.length > 0 && (
+            <div className="mt-3 max-h-44 space-y-1 overflow-auto border-t border-ink-700 pt-2">
+              {knowOnMap.map((k) => (
+                <div key={k.id} className="flex items-center gap-1.5 text-[11px]">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: knowColor(k.cat) }} />
+                  <button
+                    className="min-w-0 flex-1 truncate text-left text-slate-300 hover:text-white"
+                    onClick={() => setSelKnow(k)}
+                    title={`${k.cat}${k.label ? ` · ${k.label}` : ''}`}
+                  >
+                    {k.label || k.cat} <span className="text-slate-500">· {k.cat}</span>
+                  </button>
+                  {canEdit && (
+                    <button className="text-slate-500 hover:text-red-300" onClick={() => deleteKnow(k.id)} title="Delete">
+                      <Trash2 size={11} />
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -710,6 +902,35 @@ function MapCanvas({ lineup, canEdit, profile }) {
                 <Trash2 size={13} /> Delete marker
               </button>
             )}
+          </div>
+        )}
+
+        {selKnow && (
+          <div className="card !p-3">
+            <div className="mb-1.5 flex items-center justify-between">
+              <div className="text-xs font-semibold text-white">Knowledge point</div>
+              <button className="text-slate-500 hover:text-white" onClick={() => setSelKnow(null)}><X size={13} /></button>
+            </div>
+            {canEdit ? (
+              <div className="space-y-1.5">
+                <select className="input !py-1.5 text-xs" value={editCat} onChange={(e) => setEditCat(e.target.value)}>
+                  {KNOW_CATS.map((c) => <option key={c.key} value={c.key}>{c.key}</option>)}
+                </select>
+                <input
+                  className="input !py-1.5 text-xs"
+                  placeholder="Name"
+                  value={editLabel}
+                  onChange={(e) => setEditLabel(e.target.value)}
+                />
+                <button className="btn-ghost btn-sm w-full" onClick={saveKnow}>Save changes</button>
+                <button className="btn-ghost btn-sm w-full text-red-300" onClick={() => deleteKnow(selKnow.id)}>
+                  <Trash2 size={13} /> Delete
+                </button>
+              </div>
+            ) : (
+              <div className="text-[11px] text-slate-400">{selKnow.cat} · {selKnow.label}</div>
+            )}
+            <div className="mt-1.5 text-[10px] text-slate-500">Drag the point on the map to move it.</div>
           </div>
         )}
 
@@ -760,289 +981,6 @@ function MapCanvas({ lineup, canEdit, profile }) {
           )}
         </div>
       </div>
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/* Video Analysis (AI review)                                          */
-/* ------------------------------------------------------------------ */
-const fmtClock = (t) => {
-  const s = Math.max(0, Math.floor(Number(t) || 0))
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-}
-
-const SEVERITY = {
-  high: { label: 'Big mistake', cls: 'border-red-500/40 bg-red-500/15 text-red-200' },
-  medium: { label: 'Medium', cls: 'border-amber-500/40 bg-amber-500/15 text-amber-200' },
-  low: { label: 'Small', cls: 'border-slate-500/40 bg-slate-500/15 text-slate-300' },
-}
-
-function VideoAnalysis({ canAnalyze }) {
-  const [url, setUrl] = useState('')
-  const [fileName, setFileName] = useState('')
-  const [status, setStatus] = useState('idle') // idle | frames | ai | done | error
-  const [progress, setProgress] = useState({ done: 0, total: 0 })
-  const [report, setReport] = useState(null)
-  const [err, setErr] = useState('')
-  const videoRef = useRef(null)
-
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
-
-  const run = async (objectUrl) => {
-    setStatus('frames'); setErr(''); setReport(null); setProgress({ done: 0, total: 0 })
-    try {
-      const res = await analyzeClip(objectUrl, {
-        onFrame: (done, total) => {
-          setProgress({ done, total })
-          if (done >= total) setStatus('ai')
-        },
-      })
-      setReport(res)
-      setStatus('done')
-    } catch (e) {
-      setErr(e?.message || 'The analysis failed.')
-      setStatus('error')
-    }
-  }
-
-  const pick = (e) => {
-    const f = e.target.files?.[0]
-    if (!f) return
-    if (url) URL.revokeObjectURL(url)
-    const u = URL.createObjectURL(f)
-    setUrl(u)
-    setFileName(f.name)
-    e.target.value = ''
-    if (canAnalyze) run(u)
-  }
-
-  const step = (delta) => {
-    const v = videoRef.current
-    if (!v) return
-    v.pause()
-    const max = Number.isFinite(v.duration) ? v.duration : v.currentTime + delta
-    v.currentTime = Math.min(max, Math.max(0, v.currentTime + delta))
-  }
-
-  const jump = (t) => {
-    const v = videoRef.current
-    if (!v) return
-    v.pause()
-    v.currentTime = Math.min(Number.isFinite(v.duration) ? v.duration : t, Math.max(0, t))
-  }
-
-  const busy = status === 'frames' || status === 'ai'
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <label className={`btn-primary cursor-pointer ${busy ? 'pointer-events-none opacity-60' : ''}`}>
-          <Upload size={15} /> {url ? 'Change clip' : 'Upload clip'}
-          <input type="file" accept="video/*" className="hidden" onChange={pick} />
-        </label>
-        {url && <span className="min-w-0 max-w-[220px] truncate text-xs text-slate-400">{fileName}</span>}
-        {url && canAnalyze && !busy && (
-          <button className="btn-ghost btn-sm" onClick={() => run(url)}><RefreshCw size={13} /> Analyze again</button>
-        )}
-        <span className="ml-auto text-[11px] text-slate-500">The clip stays on your device. Only a few frames go to the AI.</span>
-      </div>
-
-      {!canAnalyze && (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          Log in as a team member to run the AI review. Guests can watch the clip only.
-        </div>
-      )}
-
-      {!url ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-ink-600 bg-ink-850/60 px-4 py-14 text-center">
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/20 text-accent"><Video size={26} /></div>
-          <div className="font-display text-lg font-bold text-white">Upload a gameplay clip</div>
-          <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-400">
-            The AI coach watches frames from your match, finds the mistakes, and tells you what to do at that moment.
-          </p>
-        </div>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
-          <div className="min-w-0 space-y-2">
-            <div className="overflow-hidden rounded-xl border border-ink-600 bg-black">
-              <video ref={videoRef} src={url} controls playsInline className="block max-h-[380px] w-full" />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button className="btn-ghost btn-sm" onClick={() => step(-1)}><ChevronLeft size={13} /> 1s</button>
-              <button className="btn-ghost btn-sm" onClick={() => step(-1 / 30)}><ChevronLeft size={13} /> Frame</button>
-              <button className="btn-ghost btn-sm" onClick={() => step(1 / 30)}>Frame <ChevronRight size={13} /></button>
-              <button className="btn-ghost btn-sm" onClick={() => step(1)}>1s <ChevronRight size={13} /></button>
-            </div>
-            {busy && (
-              <div className="flex items-center gap-2 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2.5 text-xs text-slate-300">
-                <Loader2 size={14} className="animate-spin text-accent" />
-                {status === 'frames'
-                  ? `Reading the clip (${progress.done}/${progress.total || '…'} frames)…`
-                  : 'The AI coach is watching your clip…'}
-              </div>
-            )}
-            {status === 'error' && (
-              <div className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
-                <AlertTriangle size={14} className="mt-0.5 shrink-0" /> {err}
-              </div>
-            )}
-          </div>
-
-          <div className="min-w-0 space-y-3">
-            {report && (
-              <>
-                <div className="card !p-4">
-                  <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-white">
-                    <Sparkles size={14} className="text-accent" /> Coach summary
-                  </div>
-                  <p className="text-xs leading-relaxed text-slate-300">{report.summary}</p>
-                </div>
-
-                {report.moments.length ? (
-                  <div className="space-y-2">
-                    {report.moments.map((m, i) => {
-                      const sev = SEVERITY[m.severity] || SEVERITY.medium
-                      return (
-                        <div key={i} className="rounded-xl border border-ink-700 bg-ink-850/60 p-3">
-                          <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                            <button
-                              className="rounded bg-accent/20 px-2 py-0.5 text-[11px] font-semibold text-red-200 hover:bg-accent/30"
-                              onClick={() => jump(m.time_seconds)}
-                              title="Jump to this moment"
-                            >
-                              {fmtClock(m.time_seconds)}
-                            </button>
-                            <span className="flex-1 text-sm font-semibold text-white">{m.title}</span>
-                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${sev.cls}`}>{sev.label}</span>
-                          </div>
-                          <div className="space-y-1.5 text-xs leading-relaxed">
-                            <div className="flex gap-1.5 text-slate-300">
-                              <AlertTriangle size={13} className="mt-0.5 shrink-0 text-red-300" />
-                              <span><span className="font-semibold text-red-200">Mistake:</span> {m.mistake}</span>
-                            </div>
-                            <div className="flex gap-1.5 text-slate-300">
-                              <Lightbulb size={13} className="mt-0.5 shrink-0 text-emerald-300" />
-                              <span><span className="font-semibold text-emerald-200">Do this:</span> {m.should_do}</span>
-                            </div>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-3 text-xs text-emerald-200">
-                    <CheckCircle2 size={15} /> No clear mistake in these frames. Try a clip with more fights or rotations.
-                  </div>
-                )}
-              </>
-            )}
-
-            {!report && !busy && status !== 'error' && (
-              <div className="card !p-4 text-center text-xs leading-relaxed text-slate-400">
-                <Target size={22} className="mx-auto mb-2 text-accent" />
-                The AI report will appear here. It lists each mistake with its time and what to do instead.
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/* Knowledge                                                           */
-/* ------------------------------------------------------------------ */
-const KNOWLEDGE = [
-  // Zone & rotation
-  { cat: 'Zone & Rotation', title: 'Rotate before the blue forces you', text: 'Start the rotation 60–90 seconds before the blue zone closes. Moving late means you fight teams that already took the good compounds.' },
-  { cat: 'Zone & Rotation', title: 'Hold the edge, not the middle', text: 'In early phases stay near the zone edge. You see enemies coming from one side and you are less likely to get pinched from two sides.' },
-  { cat: 'Zone & Rotation', title: 'Rotate on cover, not through fields', text: 'Move compound to compound, ridge to ridge, and tree line to tree line. Never cross a big open field in a car or on foot when the next compound is close.' },
-  { cat: 'Zone & Rotation', title: 'Keep one vehicle ready', text: 'Park a car with fuel near your building from phase 2 onward. In Erangel and Miramar, a working vehicle is the fastest way out of a bad zone.' },
-  { cat: 'Zone & Rotation', title: 'Wait for the next circle before you commit', text: 'Do not pick a side of the compound too early. The next circle can shift either way, so keep the team able to move to both sides.' },
-  { cat: 'Zone & Rotation', title: 'Count the remaining teams and players', text: 'Check the top-right counter before each rotation. Fewer teams left means the map edge is safer; many teams left means expect company on the way.' },
-  // Drop & loot
-  { cat: 'Drop & Loot', title: 'Have two drop spots per map', text: 'Every team needs a primary drop spot and a backup spot. If another team lands on the primary, go to the backup at once instead of fighting with no loot.' },
-  { cat: 'Drop & Loot', title: 'Spread out, loot fast, group up', text: 'Land in 2–3 nearby buildings, loot for about 60 seconds, then group up. One extra gun and a healing item are worth more than one more minute in a room.' },
-  { cat: 'Drop & Loot', title: 'A vehicle is part of the loot list', text: 'On Erangel and Miramar, assign one player to grab a vehicle early. A team without a car cannot rotate safely after phase 2.' },
-  { cat: 'Drop & Loot', title: 'Call the loot you find', text: 'Tell the team when you find a scope, a vest, or healing. Shared info makes the whole squad stronger than one fully geared player.' },
-  // Combat
-  { cat: 'Combat', title: 'Cover first, then shoot', text: 'Never peek from open ground. Find a rock, tree, wall, or small hill before you start shooting. The player with the better cover wins most fights.' },
-  { cat: 'Combat', title: 'Always trade damage together', text: 'Do not push or peek alone. A partner who can shoot the enemy the moment you are hit wins a 2v1. A lonely push usually loses it.' },
-  { cat: 'Combat', title: 'Use utility before the push', text: 'Smoke the enemy line, then throw a frag or molotov, then push. Use utility first; after the push it is too late.' },
-  { cat: 'Combat', title: 'Heal and reset after every fight', text: 'Fix armor, reload, and heal before you move again. Count ammo and meds, then take the next position.' },
-  { cat: 'Combat', title: 'Re-peek from a new spot', text: 'After you shoot, do not stand up in the same place. Move a few steps to a new angle so the enemy cannot pre-aim your head.' },
-  // Utility
-  { cat: 'Utility', title: 'Smoke is for movement', text: 'Do not save all your smoke for revives. Smoke across open ground to reach cover or a better building, especially in the last three circles.' },
-  { cat: 'Utility', title: 'Frag before you enter', text: 'Before entering a room or clearing a compound, throw a frag or molotov. A quick push after the explosion catches the enemy while they are healing.' },
-  { cat: 'Utility', title: 'Save the last smoke for the final circle', text: 'In the last two circles, smoke is often the only cover in open ground. Keep at least one smoke for the endgame.' },
-  // Team play
-  { cat: 'Team Play', title: 'Give direction, distance, and cover', text: 'A good call sounds like "two enemies, 330, 80 meters, behind the big rock". Short and complete calls beat long stories.' },
-  { cat: 'Team Play', title: 'One shot caller for rotations', text: 'One player decides when and where to rotate. The others give info and confirm. Too many voices cause late rotations.' },
-  { cat: 'Team Play', title: 'Review two minutes every match', text: 'After each match, upload one short clip to Video Analysis. Fix one mistake at a time and write down what to do next time.' },
-  // Map notes
-  { cat: 'Map Notes', title: 'Erangel: bridges and open fields', text: 'Bridges are choke points. Cross early, or swim if you must. Big fields have no cover, so move between tree lines and compounds.' },
-  { cat: 'Map Notes', title: 'Miramar: ridges and long range', text: 'Miramar has long sight lines and steep hills. Use ridges and high ground, carry a scope, and keep a car close at all times.' },
-  { cat: 'Map Notes', title: 'Rondo: compounds and high ground', text: 'Rondo mixes open land with many compounds. Watch the high ground and the rivers, and expect teams to hold the central compounds early.' },
-]
-
-const KNOWLEDGE_CATS = ['All', ...new Set(KNOWLEDGE.map((k) => k.cat))]
-
-function Knowledge() {
-  const [q, setQ] = useState('')
-  const [cat, setCat] = useState('All')
-
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase()
-    return KNOWLEDGE.filter((k) => (cat === 'All' || k.cat === cat)
-      && (!s || `${k.title} ${k.text} ${k.cat}`.toLowerCase().includes(s)))
-  }, [q, cat])
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1">
-          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input
-            className="input !py-2 pl-9 text-sm"
-            placeholder="Search tips: rotation, smoke, Erangel…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {KNOWLEDGE_CATS.map((c) => (
-            <button
-              key={c}
-              onClick={() => setCat(c)}
-              className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                cat === c ? 'border-accent bg-accent/20 text-white' : 'border-ink-600 text-slate-300 hover:bg-ink-700'
-              }`}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {list.length ? (
-        <div className="grid gap-3 md:grid-cols-2">
-          {list.map((k, i) => (
-            <div key={i} className="card !p-4">
-              <div className="mb-1 flex items-center gap-2">
-                <BookOpen size={13} className="shrink-0 text-accent" />
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{k.cat}</span>
-              </div>
-              <div className="mb-1 text-sm font-semibold text-white">{k.title}</div>
-              <p className="text-xs leading-relaxed text-slate-400">{k.text}</p>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="card !p-6 text-center text-xs text-slate-400">No tip found. Try another word.</div>
-      )}
     </div>
   )
 }
