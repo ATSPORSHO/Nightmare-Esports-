@@ -136,31 +136,57 @@ Deno.serve(async (req) => {
     parts.push({ inline_data: { mime_type: audioMime, data: audioData } })
   }
 
-  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite'
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`
+  // If the first model is busy or not found, try the next one.
+  const preferred = Deno.env.get('GEMINI_MODEL')
+  const models = [...new Set([
+    preferred,
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash',
+  ].filter(Boolean) as string[])]
+  const requestBody = JSON.stringify({
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      temperature: 0.2,
+      responseMimeType: 'application/json',
+      responseSchema: SCHEMA,
+    },
+  })
 
-  let res: Response
-  try {
-    res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-          responseSchema: SCHEMA,
-        },
-      }),
-    })
-  } catch (e) {
-    return json({ error: `Could not reach the video coach: ${e?.message || e}` }, 502)
+  let payload: any = null
+  let busy = true
+  let modelsTried = 0
+  for (const model of models) {
+    modelsTried += 1
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`
+    let res: Response
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+      })
+    } catch {
+      // network hiccup: try the next model
+      await new Promise((r) => setTimeout(r, 400))
+      continue
+    }
+    payload = await res.json().catch(() => null)
+    if (res.ok) { busy = false; break }
+    // 404 = model not found, 429 / 5xx = busy or overloaded. Other 4xx = our request is wrong, stop.
+    if (!(res.status === 404 || res.status === 429 || res.status >= 500)) {
+      const msg = payload?.error?.message || `Video coach failed (${res.status})`
+      return json({ error: msg }, 502)
+    }
+    await new Promise((r) => setTimeout(r, 400))
   }
 
-  const payload = await res.json().catch(() => null)
-  if (!res.ok) {
-    const msg = payload?.error?.message || `Video coach failed (${res.status})`
-    return json({ error: msg }, 502)
+  if (busy) {
+    return json({
+      error: 'The AI coach is very busy right now. Please try again in a minute.',
+      code: 'model_busy',
+      models_tried: modelsTried,
+    }, 503)
   }
 
   const text = (payload?.candidates?.[0]?.content?.parts || [])
