@@ -6,14 +6,23 @@ create table if not exists public.coach_marks (
   id uuid primary key default gen_random_uuid(),
   lineup_id uuid references public.lineups(id) on delete cascade,
   map text not null,
-  type text not null check (type in ('drop', 'rotation', 'zone')),
+  type text not null check (type in ('drop', 'rotation', 'zone', 'pencil', 'flight')),
   x real not null,
   y real not null,
+  radius real,          -- zone circle radius, in % of the map width
+  points jsonb,         -- pencil strokes and flight paths: [{ x, y }, ...]
   team text,
   author text,
   created_by uuid default auth.uid(),
   created_at timestamptz not null default now()
 );
+
+-- upgrade an older table that only had drop / rotation / zone
+alter table public.coach_marks add column if not exists radius real;
+alter table public.coach_marks add column if not exists points jsonb;
+alter table public.coach_marks drop constraint if exists coach_marks_type_check;
+alter table public.coach_marks add constraint coach_marks_type_check
+  check (type in ('drop', 'rotation', 'zone', 'pencil', 'flight'));
 
 create index if not exists coach_marks_lineup_idx on public.coach_marks (lineup_id, map);
 
