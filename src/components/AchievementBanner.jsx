@@ -6,6 +6,8 @@
 
 import { useRef } from 'react'
 import LineupPoster from './LineupPoster'
+import MatchDayBanner from './MatchDayBanner'
+import DiagonalBanner from './DiagonalBanner'
 import { BANNER_THEMES } from './posterThemes'
 import PosterDownloadButton from './PosterDownloadButton'
 import { posterFileName } from '../lib/posterPng'
@@ -22,8 +24,15 @@ export const BANNER_SLOTS = [
   { key: 'br', label: 'Bottom right', right: '6%', top: 64, width: 38, height: 46, z: 4 },
 ]
 
+export const BANNER_STYLES = [
+  { key: 'classic', name: 'Classic', desc: 'Fan player layout' },
+  { key: 'matchday', name: 'Match Day', desc: 'Vertical photo strips' },
+  { key: 'diagonal', name: 'Diagonal', desc: 'Angled face bands' },
+]
+
 export const emptyBanner = (event) => ({
   theme: 'blue',
+  style: 'classic',
   title: event?.title || '',
   tournament: '',
   achievement: event?.placement || '',
@@ -36,6 +45,13 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
   // lineup posters use their own "starting lineup" design
   if (footerTag === 'OFFICIAL LINEUP') {
     return <LineupPoster banner={banner} orgName={orgName} orgLogo={orgLogo} className={className} />
+  }
+  // other event banner styles can be picked in the editor
+  if (banner?.style === 'matchday') {
+    return <MatchDayBanner banner={banner} event={event} orgName={orgName} orgLogo={orgLogo} className={className} footerTag={footerTag} />
+  }
+  if (banner?.style === 'diagonal') {
+    return <DiagonalBanner banner={banner} event={event} orgName={orgName} orgLogo={orgLogo} className={className} footerTag={footerTag} />
   }
   const th = BANNER_THEMES[banner?.theme] || BANNER_THEMES.blue
   const title = String(banner?.title || event?.title || '').toUpperCase()

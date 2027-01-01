@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { useSettings } from '../../context/SettingsContext'
 import { ErrorBox, Field, Modal } from '../../components/ui'
 import ImageField from '../../components/ImageField'
-import AchievementBanner, { BANNER_SLOTS, BANNER_THEMES, emptyBanner } from '../../components/AchievementBanner'
+import AchievementBanner, { BANNER_SLOTS, BANNER_STYLES, BANNER_THEMES, emptyBanner } from '../../components/AchievementBanner'
 
 /** Design an achievement poster for one event (Successful events on the home page). */
 export default function AchievementBannerEditor({ event, onClose, onSaved }) {
@@ -19,6 +19,7 @@ export default function AchievementBannerEditor({ event, onClose, onSaved }) {
       achievement: b.achievement ?? base.achievement,
       note: b.note ?? '',
       logo_url: b.logo_url ?? base.logo_url,
+      style: b.style || base.style || 'classic',
       players: BANNER_SLOTS.map((_, i) => ({ name: '', photo_url: null, ...(b.players?.[i] || {}) })),
     }
   })
@@ -41,6 +42,7 @@ export default function AchievementBannerEditor({ event, onClose, onSaved }) {
     setBusy(true); setErr('')
     const payload = {
       theme: f.theme || 'blue',
+      style: f.style || 'classic',
       title: (f.title || '').trim(),
       achievement: (f.achievement || '').trim(),
       note: (f.note || '').trim(),
@@ -68,6 +70,47 @@ export default function AchievementBannerEditor({ event, onClose, onSaved }) {
     <Modal title={`Achievement banner — ${event.title}`} onClose={onClose} wide>
       <form onSubmit={save} className="grid gap-5 lg:grid-cols-[1fr_300px]">
         <div className="space-y-3">
+          <Field label="Banner style" hint="Pick the look you like. The live preview on the right changes at once.">
+            <div className="grid grid-cols-3 gap-2">
+              {BANNER_STYLES.map((s) => {
+                const v = BANNER_THEMES[f.theme] || BANNER_THEMES.blue
+                const active = (f.style || 'classic') === s.key
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => setF({ ...f, style: s.key })}
+                    className={`rounded-lg border p-2 text-left ${active ? 'border-white bg-ink-700 text-white' : 'border-ink-600 text-slate-300 hover:bg-ink-700'}`}
+                  >
+                    {/* tiny layout sketch of each style */}
+                    <div className="mb-1.5 flex h-14 flex-col justify-between overflow-hidden rounded bg-black/60 p-1.5">
+                      {s.key === 'classic' && (
+                        <div className="flex h-full items-end justify-center gap-0.5">
+                          <span className="h-3 w-3 rounded-sm" style={{ background: v.line }} />
+                          <span className="h-5 w-4 rounded-sm" style={{ background: v.line }} />
+                          <span className="h-3 w-3 rounded-sm" style={{ background: v.line }} />
+                          <span className="h-2 w-3 rounded-sm" style={{ background: v.line }} />
+                          <span className="h-2 w-3 rounded-sm" style={{ background: v.line }} />
+                        </div>
+                      )}
+                      {s.key === 'matchday' && (
+                        <div className="flex h-full gap-0.5">
+                          {[0, 1, 2, 3].map((k) => <span key={k} className="flex-1 rounded-sm" style={{ background: k % 2 ? v.head : v.line }} />)}
+                        </div>
+                      )}
+                      {s.key === 'diagonal' && (
+                        <div className="flex h-full flex-col justify-center gap-0.5 -rotate-6">
+                          {[0, 1, 2, 3].map((k) => <span key={k} className="h-1.5 w-full rounded-sm" style={{ background: k % 2 ? v.head : v.line }} />)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-xs font-semibold">{s.name}</div>
+                    <div className="text-[10px] text-slate-400">{s.desc}</div>
+                  </button>
+                )
+              })}
+            </div>
+          </Field>
           <Field label="Theme">
             <div className="flex flex-wrap gap-2">
               {Object.entries(BANNER_THEMES).map(([k, v]) => (
