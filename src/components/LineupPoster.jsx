@@ -17,7 +17,7 @@ export default function LineupPoster({ banner, orgName = 'Nightmare Esports', or
 
   // one line only: size follows the text length so it always fits
   const tSize = Math.min(12, 86 / Math.max(6, title.length * 0.82))
-  const baseNameSize = rows.length > 4 ? 5.4 : rows.length > 3 ? 6.2 : 7
+  const baseNameSize = rows.length > 4 ? 4.6 : rows.length > 3 ? 5.4 : 6
 
   return (
     <div
@@ -76,7 +76,7 @@ export default function LineupPoster({ banner, orgName = 'Nightmare Esports', or
         {rows.map((p, i) => {
           const name = String(p.name || `PLAYER ${i + 1}`).trim().toUpperCase()
           // shrink only when the name is long, so it never gets cut with "..."
-          const nameSize = Math.min(baseNameSize, 52 / Math.max(6, name.length * 0.66))
+          const nameSize = Math.min(baseNameSize, 46 / Math.max(6, name.length * 0.72))
           return (
             <div
               key={i}
@@ -102,7 +102,7 @@ export default function LineupPoster({ banner, orgName = 'Nightmare Esports', or
                 <div style={{ position: 'absolute', inset: 0, backgroundImage: 'linear-gradient(90deg, rgba(10,11,14,.1) 0%, rgba(10,11,14,.3) 55%, #101114 100%)' }} />
               </div>
               {/* name */}
-              <div style={{ flex: 1, minWidth: 0, paddingLeft: '3cqw', paddingRight: '2cqw', zIndex: 2 }}>
+              <div style={{ flex: 1, minWidth: 0, paddingLeft: '2.4cqw', paddingRight: '1.4cqw', zIndex: 2 }}>
                 <div
                   className="font-display font-extrabold uppercase"
                   style={{
