@@ -3,7 +3,7 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import {
   Sparkles, Map as MapIcon, Video, Undo2, Trash2, Target, Upload, ChevronLeft, ChevronRight,
   Users, Loader2, AlertTriangle, Lightbulb, RefreshCw, X, CheckCircle2, BookOpen, Search,
-  ZoomIn, ZoomOut, RotateCcw,
+  ZoomIn, ZoomOut, RotateCcw, Move,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
@@ -38,18 +38,6 @@ const MAP_TOOLS = [
 const DRAG_TOOLS = ['drop', 'zone', 'pencil', 'flight']
 const DEFAULT_RADIUS = { drop: 6, zone: 10 }
 const MAX_RADIUS = { drop: 40, zone: 60 }
-
-const KNOW_CATS = [
-  { key: 'Vehicle', color: '#f5a524' },
-  { key: 'Boat', color: '#06b6d4' },
-  { key: 'Garage', color: '#a855f7' },
-  { key: 'Hovercraft', color: '#2d66dc' },
-  { key: 'Recall', color: '#ec4899' },
-  { key: 'Cluster', color: '#84cc16' },
-  { key: 'Compound', color: '#e11d2e' },
-  { key: 'Building', color: '#f97316' },
-]
-const knowColor = (cat) => (KNOW_CATS.find((c) => c.key === cat) || KNOW_CATS[0]).color
 
 const TEAM_COLORS = ['#e11d2e', '#f5a524', '#2d66dc', '#12b98c', '#a855f7', '#ec4899', '#06b6d4', '#84cc16']
 
@@ -184,15 +172,12 @@ function MapCanvas({ lineup, canEdit, profile }) {
   const mapRef = useRef(null)
   const moveRef = useRef(null)
   const [zoom, setZoom] = useState(1)
-  const [inside, setInside] = useState(false)
-  const [know, setKnow] = useState([])
-  const [hiddenCats, setHiddenCats] = useState({})
-  const [knowCat, setKnowCat] = useState('Vehicle')
-  const [knowLabel, setKnowLabel] = useState('')
-  const [placing, setPlacing] = useState(false)
-  const [selKnow, setSelKnow] = useState(null)
-  const [editLabel, setEditLabel] = useState('')
-  const [editCat, setEditCat] = useState('Vehicle')
+  const zoomRef = useRef(1)
+  const [panMode, setPanMode] = useState(false)
+  const scrollRef = useRef(null)
+  const panRef = useRef(null)
+  const pointersRef = useRef(new Map())
+  const pinchRef = useRef(null)
 
   const displayName = profile?.ign || profile?.full_name || ''
   const map = MAPS.find((m) => m.key === mapKey) || MAPS[0]
@@ -245,42 +230,10 @@ function MapCanvas({ lineup, canEdit, profile }) {
     return () => { supabase.removeChannel(ch) }
   }, [lineupId, profile?.id, displayName])
 
-  // knowledge layer: map points saved in coach_knowledge
-  useEffect(() => {
-    let alive = true
-    const base = supabase.from('coach_knowledge').select('*').order('created_at', { ascending: true })
-    const q = lineupId ? base.eq('lineup_id', lineupId) : base.is('lineup_id', null)
-    q.then(({ data, error }) => {
-      if (!alive) return
-      if (error) setKnow([])
-      else setKnow(data || [])
-    })
-    return () => { alive = false }
-  }, [lineupId])
-
-  useEffect(() => {
-    if (!lineupId) return undefined
-    const ch = supabase.channel(`coach-know-${lineupId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'coach_knowledge', filter: `lineup_id=eq.${lineupId}` }, (payload) => {
-        if (payload.eventType === 'INSERT') {
-          setKnow((prev) => (prev.some((k) => k.id === payload.new.id) ? prev : [...prev, payload.new]))
-        } else if (payload.eventType === 'UPDATE') {
-          setKnow((prev) => prev.map((k) => (k.id === payload.new.id ? payload.new : k)))
-        } else if (payload.eventType === 'DELETE') {
-          setKnow((prev) => prev.filter((k) => k.id !== payload.old.id))
-          setSelKnow((s) => (s?.id === payload.old.id ? null : s))
-        }
-      })
-      .subscribe()
-    return () => { supabase.removeChannel(ch) }
-  }, [lineupId])
-
   const mapMarks = useMemo(
     () => marks.filter((m) => m.map === mapKey).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))),
     [marks, mapKey]
   )
-
-  const knowOnMap = useMemo(() => know.filter((k) => k.map === mapKey), [know, mapKey])
 
   const teams = useMemo(() => {
     const list = [ourTeam, ...activeLineups.map((l) => l.name)]
@@ -326,23 +279,10 @@ function MapCanvas({ lineup, canEdit, profile }) {
     if (data) setMarks((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data]))
   }
 
-  const insertKnowledge = async (p) => {
-    setErr('')
-    const label = knowLabel.trim() || knowCat
-    const { data, error } = await supabase.from('coach_knowledge').insert({
-      lineup_id: lineupId, map: mapKey, cat: knowCat, label, x: p.x, y: p.y, author: displayName || null,
-    }).select().single()
-    if (error) { setErr(error.message); return }
-    if (data) setKnow((prev) => (prev.some((k) => k.id === data.id) ? prev : [...prev, data]))
-    setPlacing(false)
-    setKnowLabel('')
-  }
-
   const handlePointerDown = async (e) => {
-    if (!canEdit || e.button !== 0) return
+    if (panMode || !canEdit || e.button !== 0) return
     const el = e.currentTarget
     const p = posFromEvent(e, el)
-    if (placing) { await insertKnowledge(p); return }
     setSelected(null)
     if (!DRAG_TOOLS.includes(tool)) {
       await insertMark({ type: tool, x: p.x, y: p.y })
@@ -393,16 +333,16 @@ function MapCanvas({ lineup, canEdit, profile }) {
 
   const cancelDraft = () => { draftRef.current = null; setDraft(null) }
 
-  // drag an existing marker (or knowledge point) to move it
-  const startMove = (item, kind = 'mark') => (e) => {
-    // when this is on, a click inside an existing circle starts a new circle instead
-    if (kind === 'mark' && inside && (tool === 'drop' || tool === 'zone')) return
+  // drag an existing marker to move it
+  const startMove = (item, kind = 'mark', drawInside = false) => (e) => {
+    // move-map mode pans the map; inside circles (drop / zone) a click always starts a new circle
+    if (panMode) return
+    if (drawInside && (tool === 'drop' || tool === 'zone')) return
     e.stopPropagation()
     if (!canEdit || e.button !== 0) return
     const el = mapRef.current
     if (!el) return
-    if (kind === 'knowledge') setSelKnow(item)
-    else setSelected(item)
+    setSelected(item)
     moveRef.current = { item, kind, orig: item, startPtr: posFromEvent(e, el), dx: 0, dy: 0, moved: false }
     const replace = (list, id, val) => list.map((x) => (x.id === id ? val : x))
     const onMove = (ev) => {
@@ -416,8 +356,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
       mv.dx = dx
       mv.dy = dy
       const next = shiftMark(mv.orig, dx, dy)
-      if (mv.kind === 'knowledge') setKnow((prev) => replace(prev, mv.item.id, next))
-      else setMarks((prev) => replace(prev, mv.item.id, next))
+      setMarks((prev) => replace(prev, mv.item.id, next))
     }
     const onEnd = () => {
       const mv = moveRef.current
@@ -430,11 +369,9 @@ function MapCanvas({ lineup, canEdit, profile }) {
       const updated = shiftMark(mv.orig, mv.dx, mv.dy)
       const patch = { x: updated.x, y: updated.y }
       if (Array.isArray(updated.points)) patch.points = updated.points
-      const table = mv.kind === 'knowledge' ? 'coach_knowledge' : 'coach_marks'
-      supabase.from(table).update(patch).eq('id', mv.item.id).then(({ error }) => {
+      supabase.from('coach_marks').update(patch).eq('id', mv.item.id).then(({ error }) => {
         if (error) {
-          if (mv.kind === 'knowledge') setKnow((prev) => replace(prev, mv.item.id, mv.orig))
-          else setMarks((prev) => replace(prev, mv.item.id, mv.orig))
+          setMarks((prev) => replace(prev, mv.item.id, mv.orig))
           setErr(error.message)
         }
       })
@@ -451,25 +388,6 @@ function MapCanvas({ lineup, canEdit, profile }) {
     if (error) { setErr(error.message); return }
     setMarks((prev) => prev.filter((m) => m.id !== id))
     setSelected((s) => (s?.id === id ? null : s))
-  }
-
-  const saveKnow = async () => {
-    if (!selKnow || !canEdit) return
-    setErr('')
-    const label = editLabel.trim() || editCat
-    const { error } = await supabase.from('coach_knowledge').update({ label, cat: editCat }).eq('id', selKnow.id)
-    if (error) { setErr(error.message); return }
-    setKnow((prev) => prev.map((k) => (k.id === selKnow.id ? { ...k, label, cat: editCat } : k)))
-    setSelKnow((s) => (s ? { ...s, label, cat: editCat } : s))
-  }
-
-  const deleteKnow = async (id) => {
-    if (!canEdit) return
-    setErr('')
-    const { error } = await supabase.from('coach_knowledge').delete().eq('id', id)
-    if (error) { setErr(error.message); return }
-    setKnow((prev) => prev.filter((k) => k.id !== id))
-    setSelKnow((s) => (s?.id === id ? null : s))
   }
 
   const undo = async () => {
@@ -495,14 +413,88 @@ function MapCanvas({ lineup, canEdit, profile }) {
 
   const selectedMark = selected ? marks.find((m) => m.id === selected.id) : null
 
+  const applyZoom = (next, clientX, clientY) => {
+    const outer = scrollRef.current
+    const el = mapRef.current
+    const z = Math.min(4, Math.max(1, next))
+    if (!outer || !el) { zoomRef.current = z; setZoom(z); return }
+    const r = el.getBoundingClientRect()
+    const sr = outer.getBoundingClientRect()
+    const fx = r.width ? (clientX - r.left) / r.width : 0.5
+    const fy = r.height ? (clientY - r.top) / r.height : 0.5
+    zoomRef.current = z
+    setZoom(z)
+    requestAnimationFrame(() => {
+      const o = scrollRef.current
+      if (!o) return
+      const newW = o.clientWidth * z
+      o.scrollLeft = fx * newW - (clientX - sr.left)
+      o.scrollTop = fy * newW - (clientY - sr.top)
+    })
+  }
+
+  const zoomBy = (delta) => {
+    const o = scrollRef.current
+    const r = o?.getBoundingClientRect()
+    applyZoom(zoomRef.current + delta, r ? r.left + r.width / 2 : 0, r ? r.top + r.height / 2 : 0)
+  }
+
+  // free zoom: mouse wheel / trackpad zoom around the pointer
   useEffect(() => {
-    if (selKnow) { setEditLabel(selKnow.label || ''); setEditCat(selKnow.cat) }
-  }, [selKnow?.id])
+    const el = scrollRef.current
+    if (!el) return undefined
+    const onWheel = (e) => {
+      e.preventDefault()
+      applyZoom(zoomRef.current * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+
+  // free move: drag the map to pan (two fingers also pinch zoom on touch)
+  const onPanDown = (e) => {
+    if (e.pointerType === 'touch') {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pointersRef.current.size === 2) {
+        const pts = [...pointersRef.current.values()]
+        pinchRef.current = { dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1, zoom: zoomRef.current }
+        panRef.current = null
+        return
+      }
+    }
+    if (!panMode) return
+    const o = scrollRef.current
+    if (!o || pointersRef.current.size > 1) return
+    panRef.current = { x: e.clientX, y: e.clientY, left: o.scrollLeft, top: o.scrollTop }
+    try { o.setPointerCapture(e.pointerId) } catch { /* ignore */ }
+  }
+
+  const onPanMove = (e) => {
+    if (e.pointerType === 'touch' && pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      const pn = pinchRef.current
+      if (pn && pointersRef.current.size >= 2) {
+        const pts = [...pointersRef.current.values()]
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1
+        applyZoom(pn.zoom * (dist / pn.dist), (pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2)
+        return
+      }
+    }
+    const pn = panRef.current
+    const o = scrollRef.current
+    if (!pn || !o) return
+    o.scrollLeft = pn.left - (e.clientX - pn.x)
+    o.scrollTop = pn.top - (e.clientY - pn.y)
+  }
+
+  const onPanUp = (e) => {
+    pointersRef.current.delete(e.pointerId)
+    if (pointersRef.current.size < 2) pinchRef.current = null
+    panRef.current = null
+  }
 
   const hint = !canEdit
     ? 'Log in as a team member to add markers'
-    : placing
-      ? `Click the map to place: ${knowLabel.trim() || knowCat}`
     : tool === 'drop'
       ? 'Drop: click for a circle, drag to set the size. Add more drops for a split drop'
       : tool === 'zone'
@@ -520,7 +512,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
           {MAPS.map((m) => (
             <button
               key={m.key}
-              onClick={() => { setMapKey(m.key); setSelected(null); setSelKnow(null); setPlacing(false); cancelDraft() }}
+              onClick={() => { setMapKey(m.key); setSelected(null); cancelDraft() }}
               className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                 mapKey === m.key ? 'border-accent bg-accent/20 text-white' : 'border-ink-600 text-slate-300 hover:bg-ink-700'
               }`}
@@ -529,11 +521,21 @@ function MapCanvas({ lineup, canEdit, profile }) {
             </button>
           ))}
           <div className="ml-auto flex items-center gap-1">
-            <button type="button" className="rounded-lg border border-ink-600 p-1.5 text-slate-300 hover:bg-ink-700" onClick={() => setZoom((z) => Math.max(1, z - 0.5))} title="Zoom out"><ZoomOut size={13} /></button>
+            <button
+              type="button"
+              className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                panMode ? 'border-accent bg-accent/20 text-white' : 'border-ink-600 text-slate-300 hover:bg-ink-700'
+              }`}
+              onClick={() => { setPanMode((v) => !v); cancelDraft() }}
+              title="Drag the map to move it"
+            >
+              <Move size={13} /> Move map
+            </button>
+            <button type="button" className="rounded-lg border border-ink-600 p-1.5 text-slate-300 hover:bg-ink-700" onClick={() => zoomBy(-0.5)} title="Zoom out"><ZoomOut size={13} /></button>
             <span className="w-9 text-center text-[11px] font-semibold text-slate-300">{Math.round(zoom * 100)}%</span>
-            <button type="button" className="rounded-lg border border-ink-600 p-1.5 text-slate-300 hover:bg-ink-700" onClick={() => setZoom((z) => Math.min(4, z + 0.5))} title="Zoom in"><ZoomIn size={13} /></button>
+            <button type="button" className="rounded-lg border border-ink-600 p-1.5 text-slate-300 hover:bg-ink-700" onClick={() => zoomBy(0.5)} title="Zoom in"><ZoomIn size={13} /></button>
             {zoom > 1 && (
-              <button type="button" className="rounded-lg border border-ink-600 p-1.5 text-slate-300 hover:bg-ink-700" onClick={() => setZoom(1)} title="Reset zoom"><RotateCcw size={13} /></button>
+              <button type="button" className="rounded-lg border border-ink-600 p-1.5 text-slate-300 hover:bg-ink-700" onClick={() => { zoomRef.current = 1; setZoom(1) }} title="Reset zoom"><RotateCcw size={13} /></button>
             )}
           </div>
           <span className="flex items-center gap-1.5 text-[11px] text-slate-500">
@@ -546,11 +548,19 @@ function MapCanvas({ lineup, canEdit, profile }) {
           </span>
         </div>
 
-        <div className={`relative overflow-auto rounded-xl border border-ink-600 bg-ink-850 ${zoom > 1 ? 'max-h-[70vh]' : ''}`}>
+        <div
+          ref={scrollRef}
+          className={`relative overflow-auto rounded-xl border border-ink-600 bg-ink-850 ${zoom > 1 ? 'max-h-[70vh]' : ''}`}
+          style={{ touchAction: panMode ? 'none' : undefined, cursor: panMode ? 'grab' : undefined }}
+          onPointerDown={onPanDown}
+          onPointerMove={onPanMove}
+          onPointerUp={onPanUp}
+          onPointerCancel={onPanUp}
+        >
           <div
             ref={mapRef}
-            className={`relative select-none ${canEdit ? 'cursor-crosshair' : ''}`}
-            style={{ width: `${zoom * 100}%`, touchAction: canEdit ? 'none' : undefined }}
+            className={`relative select-none ${panMode ? '' : canEdit ? 'cursor-crosshair' : ''}`}
+            style={{ width: `${zoom * 100}%`, touchAction: panMode ? undefined : canEdit ? 'none' : undefined }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -592,7 +602,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
                   strokeWidth={sel ? 3.5 : 2}
                   vectorEffect="non-scaling-stroke"
                   style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
-                  onPointerDown={startMove(m)}
+                  onPointerDown={startMove(m, 'mark', true)}
                 />
               )
             })}
@@ -614,7 +624,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
                   strokeDasharray="4 3"
                   vectorEffect="non-scaling-stroke"
                   style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
-                  onPointerDown={startMove(m)}
+                  onPointerDown={startMove(m, 'mark', true)}
                 />
               )
             })}
@@ -741,22 +751,6 @@ function MapCanvas({ lineup, canEdit, profile }) {
               </span>
             ))}
 
-            {/* knowledge points */}
-            {knowOnMap.filter((k) => !hiddenCats[k.cat]).map((k) => (
-              <button
-                key={k.id}
-                type="button"
-                onPointerDown={startMove(k, 'knowledge')}
-                title={`${k.cat}${k.label ? ` · ${k.label}` : ''}${k.author ? ` (by ${k.author})` : ''}`}
-                className={`absolute z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[9px] font-semibold shadow ${
-                  selKnow?.id === k.id ? 'border-white bg-black/90 text-white' : 'border-white/40 bg-black/70 text-slate-100'
-                } ${canEdit ? 'cursor-move' : ''}`}
-                style={{ left: `${k.x}%`, top: `${k.y}%` }}
-              >
-                <span className="h-1.5 w-1.5 rounded-full" style={{ background: knowColor(k.cat) }} />
-                {k.label || k.cat}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -805,77 +799,13 @@ function MapCanvas({ lineup, canEdit, profile }) {
               </button>
             ))}
           </div>
-          <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
-            <input type="checkbox" checked={inside} onChange={(e) => setInside(e.target.checked)} className="accent-red-600" />
-            Draw circles inside circles
-          </label>
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-            Drop: click for a circle, drag to set the size. Add more drops for a split drop. Zone: drag to set the circle. Pencil: drag to draw. Flight path: drag from start to end. Drag any marker to move it.
+            Drop: click for a circle, drag to set the size. Add more drops for a split drop. Zone: drag to set the circle. Pencil: drag to draw. Flight path: drag from start to end. A click inside a circle always draws a new circle there. Use Move map to drag the map, or drag a circle center label to move it.
           </p>
           {canEdit && (
             <div className="mt-3 flex gap-2">
               <button className="btn-ghost btn-sm flex-1" onClick={undo} disabled={!mapMarks.length}><Undo2 size={13} /> Undo</button>
               <button className="btn-ghost btn-sm flex-1 text-red-300" onClick={clearAll} disabled={!mapMarks.length}><Trash2 size={13} /> Clear</button>
-            </div>
-          )}
-        </div>
-
-        <div className="card !p-3">
-          <div className="mb-2 text-xs font-semibold text-white">Knowledge · {map.name}</div>
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Show / Hide</div>
-          <div className="grid grid-cols-2 gap-1">
-            {KNOW_CATS.map((c) => (
-              <label key={c.key} className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={!hiddenCats[c.key]}
-                  onChange={(e) => setHiddenCats((h) => ({ ...h, [c.key]: !e.target.checked }))}
-                  className="accent-red-600"
-                />
-                <span className="h-2 w-2 rounded-full" style={{ background: c.color }} />
-                {c.key}
-              </label>
-            ))}
-          </div>
-          {canEdit && (
-            <div className="mt-3 space-y-1.5 border-t border-ink-700 pt-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Add knowledge</div>
-              <select className="input !py-1.5 text-xs" value={knowCat} onChange={(e) => setKnowCat(e.target.value)}>
-                {KNOW_CATS.map((c) => <option key={c.key} value={c.key}>{c.key}</option>)}
-              </select>
-              <input
-                className="input !py-1.5 text-xs"
-                placeholder="Name (e.g. Garage, boat spawn)"
-                value={knowLabel}
-                onChange={(e) => setKnowLabel(e.target.value)}
-              />
-              <button
-                className={`btn-ghost btn-sm w-full ${placing ? 'border-accent text-white' : ''}`}
-                onClick={() => { setPlacing((v) => !v); cancelDraft() }}
-              >
-                {placing ? 'Cancel placing' : 'Place on map'}
-              </button>
-            </div>
-          )}
-          {knowOnMap.length > 0 && (
-            <div className="mt-3 max-h-44 space-y-1 overflow-auto border-t border-ink-700 pt-2">
-              {knowOnMap.map((k) => (
-                <div key={k.id} className="flex items-center gap-1.5 text-[11px]">
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: knowColor(k.cat) }} />
-                  <button
-                    className="min-w-0 flex-1 truncate text-left text-slate-300 hover:text-white"
-                    onClick={() => setSelKnow(k)}
-                    title={`${k.cat}${k.label ? ` · ${k.label}` : ''}`}
-                  >
-                    {k.label || k.cat} <span className="text-slate-500">· {k.cat}</span>
-                  </button>
-                  {canEdit && (
-                    <button className="text-slate-500 hover:text-red-300" onClick={() => deleteKnow(k.id)} title="Delete">
-                      <Trash2 size={11} />
-                    </button>
-                  )}
-                </div>
-              ))}
             </div>
           )}
         </div>
@@ -902,35 +832,6 @@ function MapCanvas({ lineup, canEdit, profile }) {
                 <Trash2 size={13} /> Delete marker
               </button>
             )}
-          </div>
-        )}
-
-        {selKnow && (
-          <div className="card !p-3">
-            <div className="mb-1.5 flex items-center justify-between">
-              <div className="text-xs font-semibold text-white">Knowledge point</div>
-              <button className="text-slate-500 hover:text-white" onClick={() => setSelKnow(null)}><X size={13} /></button>
-            </div>
-            {canEdit ? (
-              <div className="space-y-1.5">
-                <select className="input !py-1.5 text-xs" value={editCat} onChange={(e) => setEditCat(e.target.value)}>
-                  {KNOW_CATS.map((c) => <option key={c.key} value={c.key}>{c.key}</option>)}
-                </select>
-                <input
-                  className="input !py-1.5 text-xs"
-                  placeholder="Name"
-                  value={editLabel}
-                  onChange={(e) => setEditLabel(e.target.value)}
-                />
-                <button className="btn-ghost btn-sm w-full" onClick={saveKnow}>Save changes</button>
-                <button className="btn-ghost btn-sm w-full text-red-300" onClick={() => deleteKnow(selKnow.id)}>
-                  <Trash2 size={13} /> Delete
-                </button>
-              </div>
-            ) : (
-              <div className="text-[11px] text-slate-400">{selKnow.cat} · {selKnow.label}</div>
-            )}
-            <div className="mt-1.5 text-[10px] text-slate-500">Drag the point on the map to move it.</div>
           </div>
         )}
 
