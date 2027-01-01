@@ -7,7 +7,7 @@ import ImageField from '../../components/ImageField'
 import LineupPoster from '../../components/LineupPoster'
 import { BANNER_SLOTS, BANNER_THEMES, emptyBanner } from '../../components/AchievementBanner'
 
-/** Design a team poster for one lineup (starting-lineup rows with face photo, role and name). */
+/** Design a team poster for one lineup (starting-lineup rows with face photo and name). */
 export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
   const { settings } = useSettings()
   const [f, setF] = useState(() => {
@@ -134,16 +134,13 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
               <button type="button" className="btn-ghost btn-sm" onClick={useRoster}><Users size={13} /> Load roster players</button>
             </div>
             <p className="mb-3 text-[11px] text-slate-500">
-              Row 1 shows at the top. Your active lineup players (name, role, photo) are placed automatically. A clear face photo works best.
+              Row 1 shows at the top. Your active lineup players (name and photo) are placed automatically. A clear face photo works best.
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               {BANNER_SLOTS.map((s, i) => (
                 <div key={s.key} className="rounded-lg border border-ink-700 p-2">
                   <div className="label">Row {i + 1}</div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <input className="input text-xs" placeholder="Name" value={f.players[i]?.name || ''} onChange={(e) => setPlayer(i, { name: e.target.value })} />
-                    <input className="input text-xs" placeholder="Role (IGL, Fragger…)" value={f.players[i]?.role || ''} onChange={(e) => setPlayer(i, { role: e.target.value })} />
-                  </div>
+                  <input className="input text-xs" placeholder="Player name" value={f.players[i]?.name || ''} onChange={(e) => setPlayer(i, { name: e.target.value })} />
                   <div className="mt-1.5">
                     <ImageField
                       label="Photo"
