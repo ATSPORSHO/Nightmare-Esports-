@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import {
   Sparkles, Map as MapIcon, Video, Undo2, Trash2, Target, Upload, ChevronLeft, ChevronRight,
-  Users, Loader2, AlertTriangle, Lightbulb, RefreshCw, X, CheckCircle2,
+  Users, Loader2, AlertTriangle, Lightbulb, RefreshCw, X, CheckCircle2, BookOpen, Search,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
@@ -17,6 +17,7 @@ import rondo from '../assets/maps/rondo.jpg'
 const TABS = [
   { key: 'map', label: 'Map Canvas', icon: MapIcon },
   { key: 'video', label: 'Video Analysis', icon: Video },
+  { key: 'knowledge', label: 'Knowledge', icon: BookOpen },
 ]
 
 const MAPS = [
@@ -28,12 +29,18 @@ const MAPS = [
 const MAP_TOOLS = [
   { key: 'drop', label: 'Drop location', code: 'D' },
   { key: 'rotation', label: 'Rotation', code: 'R' },
-  { key: 'zone', label: 'Zone / Danger', code: 'Z' },
+  { key: 'zone', label: 'Zone circle', code: 'Z' },
+  { key: 'pencil', label: 'Pencil', code: 'P' },
+  { key: 'flight', label: 'Flight path', code: 'F' },
 ]
+
+const DRAG_TOOLS = ['zone', 'pencil', 'flight']
 
 const TEAM_COLORS = ['#e11d2e', '#f5a524', '#2d66dc', '#12b98c', '#a855f7', '#ec4899', '#06b6d4', '#84cc16']
 
 const OTHER_TEAM = '__other__'
+
+const clamp = (v) => Math.min(100, Math.max(0, v))
 
 /* ------------------------------------------------------------------ */
 /* page                                                                */
@@ -95,6 +102,7 @@ export default function Coaching() {
 
       {tab === 'map' && <MapCanvas lineup={lineup} canEdit={isMember} profile={profile} />}
       {tab === 'video' && <VideoAnalysis canAnalyze={isMember} />}
+      {tab === 'knowledge' && <Knowledge />}
     </div>
   )
 }
@@ -107,6 +115,28 @@ function teamColor(team, ourTeam) {
   let h = 0
   for (const c of team) h = (h * 31 + c.charCodeAt(0)) % 9973
   return TEAM_COLORS[(h % (TEAM_COLORS.length - 1)) + 1]
+}
+
+const pointsStr = (pts) => (Array.isArray(pts) ? pts.map((p) => `${p.x},${p.y}`).join(' ') : '')
+
+// arrow head polygon at the end point of a flight path
+function arrowPoints(from, to, size = 3.2) {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const len = Math.hypot(dx, dy) || 1
+  const ux = dx / len
+  const uy = dy / len
+  const bx = to.x - ux * size
+  const by = to.y - uy * size
+  const px = -uy
+  const py = ux
+  const w = size * 0.5
+  return `${to.x},${to.y} ${bx + px * w},${by + py * w} ${bx - px * w},${by - py * w}`
+}
+
+const zoneRadius = (d) => {
+  const dist = Math.hypot(d.cur.x - d.start.x, d.cur.y - d.start.y)
+  return dist < 3 ? 10 : Math.min(60, dist)
 }
 
 function MapCanvas({ lineup, canEdit, profile }) {
@@ -124,6 +154,8 @@ function MapCanvas({ lineup, canEdit, profile }) {
   const [customTeam, setCustomTeam] = useState('')
   const [selected, setSelected] = useState(null)
   const [online, setOnline] = useState([])
+  const [draft, setDraft] = useState(null)
+  const draftRef = useRef(null)
 
   const displayName = profile?.ign || profile?.full_name || ''
   const map = MAPS.find((m) => m.key === mapKey) || MAPS[0]
@@ -199,19 +231,76 @@ function MapCanvas({ lineup, canEdit, profile }) {
     return groups
   }, [mapMarks, ourTeam])
 
-  const addMark = async (e) => {
-    if (!canEdit) return
-    const r = e.currentTarget.getBoundingClientRect()
-    const x = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100))
-    const y = Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100))
+  const posFromEvent = (e, el) => {
+    const r = el.getBoundingClientRect()
+    return {
+      x: clamp(((e.clientX - r.left) / r.width) * 100),
+      y: clamp(((e.clientY - r.top) / r.height) * 100),
+    }
+  }
+
+  const insertMark = async (row) => {
     setErr('')
     const { data, error } = await supabase.from('coach_marks').insert({
-      lineup_id: lineupId, map: mapKey, type: tool, x, y,
-      team: activeTeam, author: displayName || null,
+      lineup_id: lineupId, map: mapKey, team: activeTeam, author: displayName || null, ...row,
     }).select().single()
     if (error) { setErr(error.message); return }
     if (data) setMarks((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data]))
   }
+
+  const handlePointerDown = async (e) => {
+    if (!canEdit || e.button !== 0) return
+    const el = e.currentTarget
+    const p = posFromEvent(e, el)
+    setSelected(null)
+    if (!DRAG_TOOLS.includes(tool)) {
+      await insertMark({ type: tool, x: p.x, y: p.y })
+      return
+    }
+    try { el.setPointerCapture(e.pointerId) } catch { /* ignore */ }
+    const d = { tool, start: p, points: [p], cur: p }
+    draftRef.current = d
+    setDraft(d)
+  }
+
+  const handlePointerMove = (e) => {
+    const d = draftRef.current
+    if (!d) return
+    const p = posFromEvent(e, e.currentTarget)
+    if (d.tool === 'pencil') {
+      const last = d.points[d.points.length - 1]
+      if (Math.hypot(p.x - last.x, p.y - last.y) < 0.6) return
+      const next = { ...d, points: [...d.points, p], cur: p }
+      draftRef.current = next
+      setDraft(next)
+    } else {
+      const next = { ...d, cur: p }
+      draftRef.current = next
+      setDraft(next)
+    }
+  }
+
+  const handlePointerUp = async (e) => {
+    const d = draftRef.current
+    if (!d) return
+    draftRef.current = null
+    setDraft(null)
+    const p = posFromEvent(e, e.currentTarget)
+    if (d.tool === 'zone') {
+      await insertMark({ type: 'zone', x: d.start.x, y: d.start.y, radius: zoneRadius({ ...d, cur: p }) })
+    } else if (d.tool === 'flight') {
+      if (Math.hypot(p.x - d.start.x, p.y - d.start.y) < 2) return
+      await insertMark({ type: 'flight', x: d.start.x, y: d.start.y, points: [d.start, p] })
+    } else if (d.tool === 'pencil') {
+      const pts = [...d.points]
+      const last = pts[pts.length - 1]
+      if (Math.hypot(p.x - last.x, p.y - last.y) >= 0.6) pts.push(p)
+      if (pts.length < 2) return
+      await insertMark({ type: 'pencil', x: pts[0].x, y: pts[0].y, points: pts })
+    }
+  }
+
+  const cancelDraft = () => { draftRef.current = null; setDraft(null) }
 
   const deleteMark = async (id) => {
     if (!canEdit) return
@@ -245,6 +334,18 @@ function MapCanvas({ lineup, canEdit, profile }) {
 
   const selectedMark = selected ? marks.find((m) => m.id === selected.id) : null
 
+  const hint = !canEdit
+    ? 'Log in as a team member to add markers'
+    : tool === 'zone'
+      ? 'Click the center, drag out to set the circle size'
+      : tool === 'flight'
+        ? 'Drag from the flight start to the flight end'
+        : tool === 'pencil'
+          ? 'Press and drag to draw on the map'
+          : 'Click on the map to place a marker'
+
+  const selectShape = (m) => (e) => { e.stopPropagation(); if (canEdit) setSelected(m) }
+
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
       <div className="min-w-0 space-y-3">
@@ -252,7 +353,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
           {MAPS.map((m) => (
             <button
               key={m.key}
-              onClick={() => { setMapKey(m.key); setSelected(null) }}
+              onClick={() => { setMapKey(m.key); setSelected(null); cancelDraft() }}
               className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                 mapKey === m.key ? 'border-accent bg-accent/20 text-white' : 'border-ink-600 text-slate-300 hover:bg-ink-700'
               }`}
@@ -266,16 +367,21 @@ function MapCanvas({ lineup, canEdit, profile }) {
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> {online.length} online
               </span>
             )}
-            {canEdit ? 'Click on the map to place a marker' : 'Log in as a team member to add markers'}
+            {hint}
           </span>
         </div>
 
         <div
           className={`relative select-none overflow-hidden rounded-xl border border-ink-600 bg-ink-850 ${canEdit ? 'cursor-crosshair' : ''}`}
-          onClick={addMark}
+          style={{ touchAction: canEdit ? 'none' : undefined }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={cancelDraft}
         >
           <img src={map.img} alt={map.name} className="pointer-events-none block h-auto w-full" draggable={false} />
-          <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+            {/* rotation lines */}
             {Object.entries(rotationByTeam).map(([team, pts]) => (
               pts.length > 1 && (
                 <polyline
@@ -288,11 +394,124 @@ function MapCanvas({ lineup, canEdit, profile }) {
                   strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
                   opacity="0.9"
+                  style={{ pointerEvents: 'none' }}
                 />
               )
             ))}
+
+            {/* zone circles */}
+            {mapMarks.filter((m) => m.type === 'zone').map((m) => {
+              const color = teamColor(m.team, ourTeam)
+              const sel = selected?.id === m.id
+              return (
+                <circle
+                  key={m.id}
+                  cx={m.x}
+                  cy={m.y}
+                  r={m.radius || 10}
+                  fill={color}
+                  fillOpacity={sel ? 0.28 : 0.16}
+                  stroke={sel ? '#ffffff' : color}
+                  strokeWidth={sel ? 3 : 2}
+                  strokeDasharray="3 2"
+                  vectorEffect="non-scaling-stroke"
+                  style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                  onPointerDown={selectShape(m)}
+                />
+              )
+            })}
+
+            {/* flight paths */}
+            {mapMarks.filter((m) => m.type === 'flight').map((m) => {
+              const pts = Array.isArray(m.points) ? m.points : []
+              if (pts.length < 2) return null
+              const color = teamColor(m.team, ourTeam)
+              const sel = selected?.id === m.id
+              return (
+                <g key={m.id} style={{ pointerEvents: 'auto', cursor: 'pointer' }} onPointerDown={selectShape(m)}>
+                  <polyline
+                    points={pointsStr(pts)}
+                    fill="none"
+                    stroke={sel ? '#ffffff' : color}
+                    strokeWidth={sel ? 3.5 : 2.5}
+                    strokeDasharray="5 3"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <polygon points={arrowPoints(pts[0], pts[pts.length - 1])} fill={sel ? '#ffffff' : color} />
+                </g>
+              )
+            })}
+
+            {/* pencil drawings */}
+            {mapMarks.filter((m) => m.type === 'pencil').map((m) => {
+              const pts = Array.isArray(m.points) ? m.points : []
+              if (pts.length < 2) return null
+              const color = teamColor(m.team, ourTeam)
+              const sel = selected?.id === m.id
+              return (
+                <polyline
+                  key={m.id}
+                  points={pointsStr(pts)}
+                  fill="none"
+                  stroke={sel ? '#ffffff' : color}
+                  strokeWidth={sel ? 4 : 3}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                  opacity="0.95"
+                  style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                  onPointerDown={selectShape(m)}
+                />
+              )
+            })}
+
+            {/* live preview while dragging */}
+            {draft?.tool === 'zone' && (
+              <circle
+                cx={draft.start.x}
+                cy={draft.start.y}
+                r={zoneRadius(draft)}
+                fill={teamColor(activeTeam, ourTeam)}
+                fillOpacity="0.18"
+                stroke={teamColor(activeTeam, ourTeam)}
+                strokeWidth="2"
+                strokeDasharray="3 2"
+                vectorEffect="non-scaling-stroke"
+                style={{ pointerEvents: 'none' }}
+              />
+            )}
+            {draft?.tool === 'flight' && (
+              <g style={{ pointerEvents: 'none' }}>
+                <polyline
+                  points={`${draft.start.x},${draft.start.y} ${draft.cur.x},${draft.cur.y}`}
+                  fill="none"
+                  stroke={teamColor(activeTeam, ourTeam)}
+                  strokeWidth="2.5"
+                  strokeDasharray="5 3"
+                  vectorEffect="non-scaling-stroke"
+                  opacity="0.8"
+                />
+                <polygon points={arrowPoints(draft.start, draft.cur)} fill={teamColor(activeTeam, ourTeam)} opacity="0.8" />
+              </g>
+            )}
+            {draft?.tool === 'pencil' && draft.points.length > 1 && (
+              <polyline
+                points={pointsStr(draft.points)}
+                fill="none"
+                stroke={teamColor(activeTeam, ourTeam)}
+                strokeWidth="3"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+                opacity="0.8"
+                style={{ pointerEvents: 'none' }}
+              />
+            )}
           </svg>
-          {mapMarks.map((m) => {
+
+          {/* drop + rotation markers */}
+          {mapMarks.filter((m) => m.type === 'drop' || m.type === 'rotation').map((m) => {
             const color = teamColor(m.team, ourTeam)
             const t = MAP_TOOLS.find((x) => x.key === m.type) || MAP_TOOLS[0]
             const n = m.type === 'rotation'
@@ -303,7 +522,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
               <button
                 key={m.id}
                 type="button"
-                onClick={(e) => { e.stopPropagation(); setSelected(m) }}
+                onPointerDown={(e) => { e.stopPropagation(); if (canEdit) setSelected(m) }}
                 title={`${t.label}${m.team ? ` · ${m.team}` : ''}${m.author ? ` (by ${m.author})` : ''}`}
                 className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-[9px] font-bold shadow-lg transition ${
                   selected?.id === m.id ? 'z-10 scale-125 border-white' : 'border-white/80'
@@ -358,7 +577,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
             {MAP_TOOLS.map((t) => (
               <button
                 key={t.key}
-                onClick={() => setTool(t.key)}
+                onClick={() => { setTool(t.key); cancelDraft() }}
                 className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition ${
                   tool === t.key ? 'border-accent bg-accent/15 text-white' : 'border-ink-700 text-slate-300 hover:bg-ink-800'
                 }`}
@@ -370,6 +589,9 @@ function MapCanvas({ lineup, canEdit, profile }) {
               </button>
             ))}
           </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+            Zone circle: click and drag out. Pencil: drag to draw. Flight path: drag from start to end.
+          </p>
           {canEdit && (
             <div className="mt-3 flex gap-2">
               <button className="btn-ghost btn-sm flex-1" onClick={undo} disabled={!mapMarks.length}><Undo2 size={13} /> Undo</button>
@@ -390,6 +612,9 @@ function MapCanvas({ lineup, canEdit, profile }) {
               <div>Team: <span className="font-semibold text-white">{selectedMark.team || ourTeam}</span></div>
               {selectedMark.author && <div>Added by: <span className="font-semibold text-white">{selectedMark.author}</span></div>}
               <div>Map: <span className="font-semibold text-white">{map.name}</span></div>
+              {selectedMark.type === 'zone' && (
+                <div>Radius: <span className="font-semibold text-white">{Math.round(selectedMark.radius || 10)}%</span></div>
+              )}
             </div>
             {canEdit && (
               <button className="btn-ghost btn-sm mt-2 w-full text-red-300" onClick={() => deleteMark(selectedMark.id)}>
@@ -633,6 +858,101 @@ function VideoAnalysis({ canAnalyze }) {
             )}
           </div>
         </div>
+      )}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Knowledge                                                           */
+/* ------------------------------------------------------------------ */
+const KNOWLEDGE = [
+  // Zone & rotation
+  { cat: 'Zone & Rotation', title: 'Rotate before the blue forces you', text: 'Start the rotation 60–90 seconds before the blue zone closes. Moving late means you fight teams that already took the good compounds.' },
+  { cat: 'Zone & Rotation', title: 'Hold the edge, not the middle', text: 'In early phases stay near the zone edge. You see enemies coming from one side and you are less likely to get pinched from two sides.' },
+  { cat: 'Zone & Rotation', title: 'Rotate on cover, not through fields', text: 'Move compound to compound, ridge to ridge, and tree line to tree line. Never cross a big open field in a car or on foot when the next compound is close.' },
+  { cat: 'Zone & Rotation', title: 'Keep one vehicle ready', text: 'Park a car with fuel near your building from phase 2 onward. In Erangel and Miramar, a working vehicle is the fastest way out of a bad zone.' },
+  { cat: 'Zone & Rotation', title: 'Wait for the next circle before you commit', text: 'Do not pick a side of the compound too early. The next circle can shift either way, so keep the team able to move to both sides.' },
+  { cat: 'Zone & Rotation', title: 'Count the remaining teams and players', text: 'Check the top-right counter before each rotation. Fewer teams left means the map edge is safer; many teams left means expect company on the way.' },
+  // Drop & loot
+  { cat: 'Drop & Loot', title: 'Have two drop spots per map', text: 'Every team needs a primary drop spot and a backup spot. If another team lands on the primary, go to the backup at once instead of fighting with no loot.' },
+  { cat: 'Drop & Loot', title: 'Spread out, loot fast, group up', text: 'Land in 2–3 nearby buildings, loot for about 60 seconds, then group up. One extra gun and a healing item are worth more than one more minute in a room.' },
+  { cat: 'Drop & Loot', title: 'A vehicle is part of the loot list', text: 'On Erangel and Miramar, assign one player to grab a vehicle early. A team without a car cannot rotate safely after phase 2.' },
+  { cat: 'Drop & Loot', title: 'Call the loot you find', text: 'Tell the team when you find a scope, a vest, or healing. Shared info makes the whole squad stronger than one fully geared player.' },
+  // Combat
+  { cat: 'Combat', title: 'Cover first, then shoot', text: 'Never peek from open ground. Find a rock, tree, wall, or small hill before you start shooting. The player with the better cover wins most fights.' },
+  { cat: 'Combat', title: 'Always trade damage together', text: 'Do not push or peek alone. A partner who can shoot the enemy the moment you are hit wins a 2v1. A lonely push usually loses it.' },
+  { cat: 'Combat', title: 'Use utility before the push', text: 'Smoke the enemy line, then throw a frag or molotov, then push. Use utility first; after the push it is too late.' },
+  { cat: 'Combat', title: 'Heal and reset after every fight', text: 'Fix armor, reload, and heal before you move again. Count ammo and meds, then take the next position.' },
+  { cat: 'Combat', title: 'Re-peek from a new spot', text: 'After you shoot, do not stand up in the same place. Move a few steps to a new angle so the enemy cannot pre-aim your head.' },
+  // Utility
+  { cat: 'Utility', title: 'Smoke is for movement', text: 'Do not save all your smoke for revives. Smoke across open ground to reach cover or a better building, especially in the last three circles.' },
+  { cat: 'Utility', title: 'Frag before you enter', text: 'Before entering a room or clearing a compound, throw a frag or molotov. A quick push after the explosion catches the enemy while they are healing.' },
+  { cat: 'Utility', title: 'Save the last smoke for the final circle', text: 'In the last two circles, smoke is often the only cover in open ground. Keep at least one smoke for the endgame.' },
+  // Team play
+  { cat: 'Team Play', title: 'Give direction, distance, and cover', text: 'A good call sounds like "two enemies, 330, 80 meters, behind the big rock". Short and complete calls beat long stories.' },
+  { cat: 'Team Play', title: 'One shot caller for rotations', text: 'One player decides when and where to rotate. The others give info and confirm. Too many voices cause late rotations.' },
+  { cat: 'Team Play', title: 'Review two minutes every match', text: 'After each match, upload one short clip to Video Analysis. Fix one mistake at a time and write down what to do next time.' },
+  // Map notes
+  { cat: 'Map Notes', title: 'Erangel: bridges and open fields', text: 'Bridges are choke points. Cross early, or swim if you must. Big fields have no cover, so move between tree lines and compounds.' },
+  { cat: 'Map Notes', title: 'Miramar: ridges and long range', text: 'Miramar has long sight lines and steep hills. Use ridges and high ground, carry a scope, and keep a car close at all times.' },
+  { cat: 'Map Notes', title: 'Rondo: compounds and high ground', text: 'Rondo mixes open land with many compounds. Watch the high ground and the rivers, and expect teams to hold the central compounds early.' },
+]
+
+const KNOWLEDGE_CATS = ['All', ...new Set(KNOWLEDGE.map((k) => k.cat))]
+
+function Knowledge() {
+  const [q, setQ] = useState('')
+  const [cat, setCat] = useState('All')
+
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    return KNOWLEDGE.filter((k) => (cat === 'All' || k.cat === cat)
+      && (!s || `${k.title} ${k.text} ${k.cat}`.toLowerCase().includes(s)))
+  }, [q, cat])
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[200px] flex-1">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+          <input
+            className="input !py-2 pl-9 text-sm"
+            placeholder="Search tips: rotation, smoke, Erangel…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {KNOWLEDGE_CATS.map((c) => (
+            <button
+              key={c}
+              onClick={() => setCat(c)}
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                cat === c ? 'border-accent bg-accent/20 text-white' : 'border-ink-600 text-slate-300 hover:bg-ink-700'
+              }`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {list.length ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          {list.map((k, i) => (
+            <div key={i} className="card !p-4">
+              <div className="mb-1 flex items-center gap-2">
+                <BookOpen size={13} className="shrink-0 text-accent" />
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{k.cat}</span>
+              </div>
+              <div className="mb-1 text-sm font-semibold text-white">{k.title}</div>
+              <p className="text-xs leading-relaxed text-slate-400">{k.text}</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="card !p-6 text-center text-xs text-slate-400">No tip found. Try another word.</div>
       )}
     </div>
   )
