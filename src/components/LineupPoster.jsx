@@ -1,14 +1,30 @@
 import { useRef } from 'react'
 import { BANNER_THEMES } from './posterThemes'
 import PosterDownloadButton from './PosterDownloadButton'
+import MatchDayBanner from './MatchDayBanner'
+import DiagonalBanner from './DiagonalBanner'
 import { posterFileName } from '../lib/posterPng'
 
+export const LINEUP_STYLES = [
+  { key: 'classic', name: 'Starting Lineup', desc: 'Photo rows and names' },
+  { key: 'matchday', name: 'Match Day', desc: 'Vertical photo strips' },
+  { key: 'diagonal', name: 'Diagonal', desc: 'Angled face bands' },
+]
+
+/** Lineup poster (3:4) — the picked style: starting lineup, match day or diagonal. */
+export default function LineupPoster(props) {
+  const style = props.banner?.style || 'classic'
+  if (style === 'matchday') return <MatchDayBanner {...props} footerTag="OFFICIAL LINEUP" />
+  if (style === 'diagonal') return <DiagonalBanner {...props} footerTag="OFFICIAL LINEUP" />
+  return <StartingLineupPoster {...props} />
+}
+
 /**
- * Lineup poster (3:4) — "starting lineup" style like the reference:
+ * Starting lineup style (3:4):
  * dark textured background, big italic title, one row per player with the
  * face photo on the left and the player name starting right after it.
  */
-export default function LineupPoster({ banner, orgName = 'Nightmare Esports', orgLogo = null, className = '' }) {
+function StartingLineupPoster({ banner, orgName = 'Nightmare Esports', orgLogo = null, className = '' }) {
   const th = BANNER_THEMES[banner?.theme] || BANNER_THEMES.blue
   const rows = (banner?.players || []).filter((p) => p?.photo_url || p?.name).slice(0, 6)
   const count = rows.length || 5

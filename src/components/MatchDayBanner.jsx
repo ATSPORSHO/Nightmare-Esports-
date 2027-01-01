@@ -13,7 +13,11 @@ export default function MatchDayBanner({ banner, event, orgName = 'Nightmare Esp
   const logo = banner?.logo_url || null
   const posterRef = useRef(null)
 
-  const strips = [0, 1, 2, 3].map((i) => banner?.players?.[i] || null)
+  // event banners use 4 strips; lineup posters use every filled player row (up to 6)
+  const list = footerTag === 'OFFICIAL LINEUP'
+    ? (banner?.players || []).filter((p) => p?.photo_url || p?.name).slice(0, 6)
+    : [0, 1, 2, 3].map((i) => banner?.players?.[i] || null)
+  const strips = list.length ? list : [null, null, null, null]
 
   const tSize = Math.min(13, 90 / Math.max(5, title.length * 0.74))
   const aSize = achievement ? Math.min(4.4, 78 / Math.max(8, achievement.length * 0.72)) : 4.4
@@ -65,6 +69,26 @@ export default function MatchDayBanner({ banner, event, orgName = 'Nightmare Esp
               )}
               {/* theme tint + bottom shade */}
               <div style={{ position: 'absolute', inset: 0, backgroundImage: `linear-gradient(180deg, ${th.line}33 0%, transparent 35%, ${th.head}cc 100%)` }} />
+              {/* lineup: player name written up the strip so long names still fit */}
+              {footerTag === 'OFFICIAL LINEUP' && p?.name && (
+                <div style={{ position: 'absolute', left: '50%', bottom: '5%', transform: 'translateX(-50%)', zIndex: 2 }}>
+                  <div
+                    className="font-display font-extrabold uppercase"
+                    style={{
+                      writingMode: 'vertical-rl',
+                      transform: 'rotate(180deg)',
+                      fontSize: `${Math.min(2.1, 25 / Math.max(6, String(p.name).length * 0.68))}cqw`,
+                      lineHeight: 1,
+                      letterSpacing: '.04em',
+                      color: '#fff',
+                      whiteSpace: 'nowrap',
+                      textShadow: '0 .25cqw .8cqw rgba(0,0,0,.9)',
+                    }}
+                  >
+                    {p.name}
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

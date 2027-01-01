@@ -4,10 +4,10 @@ import { supabase } from '../../lib/supabase'
 import { useSettings } from '../../context/SettingsContext'
 import { ErrorBox, Field, Modal } from '../../components/ui'
 import ImageField from '../../components/ImageField'
-import LineupPoster from '../../components/LineupPoster'
+import LineupPoster, { LINEUP_STYLES } from '../../components/LineupPoster'
 import { BANNER_SLOTS, BANNER_THEMES, emptyBanner } from '../../components/AchievementBanner'
 
-/** Design a team poster for one lineup (starting-lineup rows with face photo and name). */
+/** Design a team poster for one lineup (style, theme, title, rows with face photo and name). */
 export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
   const { settings } = useSettings()
   const [f, setF] = useState(() => {
@@ -21,6 +21,7 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
       achievement: b.achievement ?? base.achievement,
       note: b.note ?? '',
       logo_url: b.logo_url ?? base.logo_url,
+      style: b.style || 'classic',
       players: BANNER_SLOTS.map((_, i) => ({ name: '', role: '', photo_url: null, ...(b.players?.[i] || {}) })),
     }
   })
@@ -71,6 +72,7 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
     setBusy(true); setErr('')
     const payload = {
       theme: f.theme || 'blue',
+      style: f.style || 'classic',
       title: (f.title || '').trim(),
       tournament: (f.tournament || '').trim(),
       achievement: (f.achievement || '').trim(),
@@ -99,6 +101,48 @@ export default function LineupPosterEditor({ lineup, onClose, onSaved }) {
     <Modal title={`Lineup poster — ${lineup.name}`} onClose={onClose} wide>
       <form onSubmit={save} className="grid gap-5 lg:grid-cols-[1fr_300px]">
         <div className="space-y-3">
+          <Field label="Poster style" hint="Pick the look you like. The live preview on the right changes at once.">
+            <div className="grid grid-cols-3 gap-2">
+              {LINEUP_STYLES.map((s) => {
+                const v = BANNER_THEMES[f.theme] || BANNER_THEMES.blue
+                const active = (f.style || 'classic') === s.key
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => setF({ ...f, style: s.key })}
+                    className={`rounded-lg border p-2 text-left ${active ? 'border-white bg-ink-700 text-white' : 'border-ink-600 text-slate-300 hover:bg-ink-700'}`}
+                  >
+                    {/* tiny layout sketch of each style */}
+                    <div className="mb-1.5 flex h-14 flex-col justify-between overflow-hidden rounded bg-black/60 p-1.5">
+                      {s.key === 'classic' && (
+                        <div className="flex h-full flex-col justify-center gap-0.5">
+                          {[0, 1, 2, 3].map((k) => (
+                            <span key={k} className="flex h-1.5 items-center gap-0.5">
+                              <span className="h-1.5 w-2 rounded-sm" style={{ background: v.head }} />
+                              <span className="h-1 w-3/5 rounded-sm" style={{ background: v.line }} />
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {s.key === 'matchday' && (
+                        <div className="flex h-full gap-0.5">
+                          {[0, 1, 2, 3].map((k) => <span key={k} className="flex-1 rounded-sm" style={{ background: k % 2 ? v.head : v.line }} />)}
+                        </div>
+                      )}
+                      {s.key === 'diagonal' && (
+                        <div className="flex h-full flex-col justify-center gap-0.5 -rotate-6">
+                          {[0, 1, 2, 3].map((k) => <span key={k} className="h-1.5 w-full rounded-sm" style={{ background: k % 2 ? v.head : v.line }} />)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-xs font-semibold">{s.name}</div>
+                    <div className="text-[10px] text-slate-400">{s.desc}</div>
+                  </button>
+                )
+              })}
+            </div>
+          </Field>
           <Field label="Theme">
             <div className="flex flex-wrap gap-2">
               {Object.entries(BANNER_THEMES).map(([k, v]) => (

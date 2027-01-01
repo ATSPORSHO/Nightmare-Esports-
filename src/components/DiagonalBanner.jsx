@@ -13,7 +13,15 @@ export default function DiagonalBanner({ banner, event, orgName = 'Nightmare Esp
   const logo = banner?.logo_url || null
   const posterRef = useRef(null)
 
-  const players = [0, 1, 2, 3, 4].map((i) => banner?.players?.[i] || null)
+  // event banners use 5 bands; lineup posters use every filled player row (up to 6)
+  const list = footerTag === 'OFFICIAL LINEUP'
+    ? (banner?.players || []).filter((p) => p?.photo_url || p?.name).slice(0, 6)
+    : [0, 1, 2, 3, 4].map((i) => banner?.players?.[i] || null)
+  const players = list.length ? list : [null, null, null, null, null]
+  const n = players.length
+  const step = 100 / n
+  const bandH = step + 2.5
+  const tagSize = n > 5 ? 2.3 : 2.7
 
   const tSize = Math.min(9.5, 78 / Math.max(6, title.length * 0.74))
   const aSize = achievement ? Math.min(6.4, 44 / Math.max(5, achievement.length * 0.72)) : 6.4
@@ -46,7 +54,7 @@ export default function DiagonalBanner({ banner, event, orgName = 'Nightmare Esp
             className="absolute overflow-hidden"
             style={{
               left: '-10%', right: '-10%',
-              top: `${-2.5 + i * 19.6}cqw`, height: '22cqw',
+              top: `${-3 + i * step}cqw`, height: `${bandH}cqw`,
               transform: 'skewY(-6deg)',
               borderTop: '.65cqw solid rgba(255,255,255,.92)',
               borderBottom: '.65cqw solid rgba(255,255,255,.92)',
@@ -82,7 +90,7 @@ export default function DiagonalBanner({ banner, event, orgName = 'Nightmare Esp
               >
                 <div
                   className="font-display font-extrabold uppercase"
-                  style={{ transform: 'skewX(14deg)', fontSize: '2.7cqw', lineHeight: 1.15, letterSpacing: '.04em', color: '#0b0c0f', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                  style={{ transform: 'skewX(14deg)', fontSize: `${tagSize}cqw`, lineHeight: 1.15, letterSpacing: '.04em', color: '#0b0c0f', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
                 >
                   {p.name}
                 </div>
