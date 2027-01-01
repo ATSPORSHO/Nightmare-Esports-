@@ -18,7 +18,7 @@ import BackboneAdmin from './admin/BackboneAdmin'
 const TABS = [
   { key: 'branding', label: 'Branding & Access', icon: Palette, C: Branding },
   { key: 'lineups', label: 'Lineups', icon: Flame, C: LineupsAdmin },
-  { key: 'backbone', label: 'Backbone', icon: UserCog, C: BackboneAdmin },
+  { key: 'backbone', label: 'Organization Members', icon: UserCog, C: BackboneAdmin },
   { key: 'tournaments', label: 'Tournaments', icon: Trophy, C: TournamentsAdmin },
   { key: 'registrations', label: 'Registrations', icon: ClipboardList, C: RegistrationsAll },
   { key: 'broadcast', label: 'Broadcast', icon: Radio, C: BroadcastAdmin },
