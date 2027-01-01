@@ -35,7 +35,7 @@ const MAP_TOOLS = [
   { key: 'flight', label: 'Flight path', code: 'F' },
 ]
 
-const DRAG_TOOLS = ['drop', 'zone', 'pencil', 'flight']
+const DRAG_TOOLS = ['zone', 'pencil', 'flight']
 const DEFAULT_RADIUS = { drop: 6, zone: 10 }
 const MAX_RADIUS = { drop: 40, zone: 60 }
 
@@ -317,8 +317,8 @@ function MapCanvas({ lineup, canEdit, profile }) {
     draftRef.current = null
     setDraft(null)
     const p = posFromEvent(e, e.currentTarget)
-    if (d.tool === 'zone' || d.tool === 'drop') {
-      await insertMark({ type: d.tool, x: d.start.x, y: d.start.y, radius: dragRadius(d.tool, { ...d, cur: p }) })
+    if (d.tool === 'zone') {
+      await insertMark({ type: 'zone', x: d.start.x, y: d.start.y, radius: dragRadius('zone', { ...d, cur: p }) })
     } else if (d.tool === 'flight') {
       if (Math.hypot(p.x - d.start.x, p.y - d.start.y) < 2) return
       await insertMark({ type: 'flight', x: d.start.x, y: d.start.y, points: [d.start, p] })
@@ -333,18 +333,21 @@ function MapCanvas({ lineup, canEdit, profile }) {
 
   const cancelDraft = () => { draftRef.current = null; setDraft(null) }
 
-  // drag an existing marker to move it
-  const startMove = (item, kind = 'mark', drawInside = false) => (e) => {
-    // move-map mode pans the map; inside circles (drop / zone) a click always starts a new circle
-    if (panMode) return
-    if (drawInside && (tool === 'drop' || tool === 'zone')) return
-    e.stopPropagation()
-    if (!canEdit || e.button !== 0) return
+  // move an existing marker by a drag (dx, dy in map percent)
+  const beginMove = (item, startPtr, initial) => {
     const el = mapRef.current
-    if (!el) return
+    if (!el || !canEdit) return
     setSelected(item)
-    moveRef.current = { item, kind, orig: item, startPtr: posFromEvent(e, el), dx: 0, dy: 0, moved: false }
-    const replace = (list, id, val) => list.map((x) => (x.id === id ? val : x))
+    moveRef.current = { item, orig: item, startPtr, dx: 0, dy: 0, moved: false }
+    const apply = (dx, dy) => {
+      const mv = moveRef.current
+      if (!mv) return
+      mv.moved = true
+      mv.dx = dx
+      mv.dy = dy
+      setMarks((prev) => prev.map((x) => (x.id === item.id ? shiftMark(item, dx, dy) : x)))
+    }
+    if (initial) apply(initial.dx, initial.dy)
     const onMove = (ev) => {
       const mv = moveRef.current
       if (!mv) return
@@ -352,11 +355,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
       const dx = p.x - mv.startPtr.x
       const dy = p.y - mv.startPtr.y
       if (!mv.moved && Math.hypot(dx, dy) < 0.5) return
-      mv.moved = true
-      mv.dx = dx
-      mv.dy = dy
-      const next = shiftMark(mv.orig, dx, dy)
-      setMarks((prev) => replace(prev, mv.item.id, next))
+      apply(dx, dy)
     }
     const onEnd = () => {
       const mv = moveRef.current
@@ -371,7 +370,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
       if (Array.isArray(updated.points)) patch.points = updated.points
       supabase.from('coach_marks').update(patch).eq('id', mv.item.id).then(({ error }) => {
         if (error) {
-          setMarks((prev) => replace(prev, mv.item.id, mv.orig))
+          setMarks((prev) => prev.map((x) => (x.id === mv.item.id ? mv.orig : x)))
           setErr(error.message)
         }
       })
@@ -379,6 +378,43 @@ function MapCanvas({ lineup, canEdit, profile }) {
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onEnd)
     window.addEventListener('pointercancel', onEnd)
+  }
+
+  // drag an existing marker to move it
+  const startMove = (item, drawInside = false) => (e) => {
+    if (panMode) return
+    // zone tool: tap inside a zone circle draws a new circle there, drag moves the circle
+    if (drawInside && tool === 'zone') {
+      if (!canEdit || e.button !== 0) return
+      const el = mapRef.current
+      if (!el) return
+      const startPtr = posFromEvent(e, el)
+      const onTapMove = (ev) => {
+        const p = posFromEvent(ev, el)
+        const dx = p.x - startPtr.x
+        const dy = p.y - startPtr.y
+        if (Math.hypot(dx, dy) < 0.8) return
+        window.removeEventListener('pointermove', onTapMove)
+        window.removeEventListener('pointerup', onTapEnd)
+        window.removeEventListener('pointercancel', onTapEnd)
+        cancelDraft()
+        beginMove(item, startPtr, { dx, dy })
+      }
+      const onTapEnd = () => {
+        window.removeEventListener('pointermove', onTapMove)
+        window.removeEventListener('pointerup', onTapEnd)
+        window.removeEventListener('pointercancel', onTapEnd)
+      }
+      window.addEventListener('pointermove', onTapMove)
+      window.addEventListener('pointerup', onTapEnd)
+      window.addEventListener('pointercancel', onTapEnd)
+      return
+    }
+    e.stopPropagation()
+    if (!canEdit || e.button !== 0) return
+    const el = mapRef.current
+    if (!el) return
+    beginMove(item, posFromEvent(e, el))
   }
 
   const deleteMark = async (id) => {
@@ -496,7 +532,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
   const hint = !canEdit
     ? 'Log in as a team member to add markers'
     : tool === 'drop'
-      ? 'Drop: click for a circle, drag to set the size. Add more drops for a split drop'
+      ? 'Click on the map to place a drop marker. Add more drops for a split drop'
       : tool === 'zone'
         ? 'Click the center, drag out to set the circle size'
         : tool === 'flight'
@@ -586,27 +622,6 @@ function MapCanvas({ lineup, canEdit, profile }) {
               )
             ))}
 
-            {/* drop zones (circles, split drops allowed) */}
-            {mapMarks.filter((m) => m.type === 'drop').map((m) => {
-              const color = teamColor(m.team, ourTeam)
-              const sel = selected?.id === m.id
-              return (
-                <circle
-                  key={m.id}
-                  cx={m.x}
-                  cy={m.y}
-                  r={markRadius(m)}
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeOpacity={sel ? 1 : 0.85}
-                  strokeWidth={sel ? 3.5 : 2}
-                  vectorEffect="non-scaling-stroke"
-                  style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
-                  onPointerDown={startMove(m, 'mark', true)}
-                />
-              )
-            })}
-
             {/* zone circles */}
             {mapMarks.filter((m) => m.type === 'zone').map((m) => {
               const color = teamColor(m.team, ourTeam)
@@ -624,7 +639,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
                   strokeDasharray="4 3"
                   vectorEffect="non-scaling-stroke"
                   style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
-                  onPointerDown={startMove(m, 'mark', true)}
+                  onPointerDown={startMove(m, true)}
                 />
               )
             })}
@@ -675,16 +690,16 @@ function MapCanvas({ lineup, canEdit, profile }) {
             })}
 
             {/* live preview while dragging */}
-            {(draft?.tool === 'zone' || draft?.tool === 'drop') && (
+            {draft?.tool === 'zone' && (
               <circle
                 cx={draft.start.x}
                 cy={draft.start.y}
-                r={dragRadius(draft.tool, draft)}
+                r={dragRadius('zone', draft)}
                 fill={teamColor(activeTeam, ourTeam)}
                 fillOpacity="0.18"
                 stroke={teamColor(activeTeam, ourTeam)}
                 strokeWidth="2"
-                strokeDasharray={draft.tool === 'zone' ? '3 2' : undefined}
+                strokeDasharray="3 2"
                 vectorEffect="non-scaling-stroke"
                 style={{ pointerEvents: 'none' }}
               />
@@ -800,7 +815,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
             ))}
           </div>
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-            Drop: click for a circle, drag to set the size. Add more drops for a split drop. Zone: drag to set the circle. Pencil: drag to draw. Flight path: drag from start to end. A click inside a circle always draws a new circle there. Use Move map to drag the map, or drag a circle center label to move it.
+            Drop: click on the map to place a drop marker. Add more drops for a split drop. Zone: drag to draw the circle. Drag a zone circle to move it, or tap inside it to draw a new circle. Pencil: drag to draw. Flight path: drag from start to end. Drag any marker to move it. Use Move map to drag the map.
           </p>
           {canEdit && (
             <div className="mt-3 flex gap-2">
@@ -822,7 +837,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
               <div>Team: <span className="font-semibold text-white">{selectedMark.team || ourTeam}</span></div>
               {selectedMark.author && <div>Added by: <span className="font-semibold text-white">{selectedMark.author}</span></div>}
               <div>Map: <span className="font-semibold text-white">{map.name}</span></div>
-              {(selectedMark.type === 'zone' || selectedMark.type === 'drop') && (
+              {selectedMark.type === 'zone' && (
                 <div>Radius: <span className="font-semibold text-white">{Math.round(markRadius(selectedMark))}%</span></div>
               )}
               {canEdit && <div>Tip: drag the marker on the map to move it.</div>}
