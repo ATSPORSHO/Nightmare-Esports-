@@ -34,7 +34,9 @@ const MAP_TOOLS = [
   { key: 'flight', label: 'Flight path', code: 'F' },
 ]
 
-const DRAG_TOOLS = ['zone', 'pencil', 'flight']
+const DRAG_TOOLS = ['drop', 'zone', 'pencil', 'flight']
+const DEFAULT_RADIUS = { drop: 6, zone: 10 }
+const MAX_RADIUS = { drop: 40, zone: 60 }
 
 const TEAM_COLORS = ['#e11d2e', '#f5a524', '#2d66dc', '#12b98c', '#a855f7', '#ec4899', '#06b6d4', '#84cc16']
 
@@ -134,9 +136,19 @@ function arrowPoints(from, to, size = 3.2) {
   return `${to.x},${to.y} ${bx + px * w},${by + py * w} ${bx - px * w},${by - py * w}`
 }
 
-const zoneRadius = (d) => {
+const dragRadius = (tool, d) => {
   const dist = Math.hypot(d.cur.x - d.start.x, d.cur.y - d.start.y)
-  return dist < 3 ? 10 : Math.min(60, dist)
+  const def = DEFAULT_RADIUS[tool] || 10
+  return dist < 2.5 ? def : Math.min(MAX_RADIUS[tool] || 60, dist)
+}
+
+const markRadius = (m) => m.radius || DEFAULT_RADIUS[m.type] || 10
+
+// move a marker (and its points, for lines) by a percent offset
+const shiftMark = (m, dx, dy) => {
+  const next = { ...m, x: clamp(m.x + dx), y: clamp(m.y + dy) }
+  if (Array.isArray(m.points)) next.points = m.points.map((p) => ({ x: clamp(p.x + dx), y: clamp(p.y + dy) }))
+  return next
 }
 
 function MapCanvas({ lineup, canEdit, profile }) {
@@ -156,6 +168,8 @@ function MapCanvas({ lineup, canEdit, profile }) {
   const [online, setOnline] = useState([])
   const [draft, setDraft] = useState(null)
   const draftRef = useRef(null)
+  const mapRef = useRef(null)
+  const moveRef = useRef(null)
 
   const displayName = profile?.ign || profile?.full_name || ''
   const map = MAPS.find((m) => m.key === mapKey) || MAPS[0]
@@ -231,6 +245,15 @@ function MapCanvas({ lineup, canEdit, profile }) {
     return groups
   }, [mapMarks, ourTeam])
 
+  const dropByTeam = useMemo(() => {
+    const order = {}
+    mapMarks.filter((m) => m.type === 'drop').forEach((m) => {
+      const t = m.team || ourTeam
+      ;(order[t] ||= []).push(m.id)
+    })
+    return order
+  }, [mapMarks, ourTeam])
+
   const posFromEvent = (e, el) => {
     const r = el.getBoundingClientRect()
     return {
@@ -286,8 +309,8 @@ function MapCanvas({ lineup, canEdit, profile }) {
     draftRef.current = null
     setDraft(null)
     const p = posFromEvent(e, e.currentTarget)
-    if (d.tool === 'zone') {
-      await insertMark({ type: 'zone', x: d.start.x, y: d.start.y, radius: zoneRadius({ ...d, cur: p }) })
+    if (d.tool === 'zone' || d.tool === 'drop') {
+      await insertMark({ type: d.tool, x: d.start.x, y: d.start.y, radius: dragRadius(d.tool, { ...d, cur: p }) })
     } else if (d.tool === 'flight') {
       if (Math.hypot(p.x - d.start.x, p.y - d.start.y) < 2) return
       await insertMark({ type: 'flight', x: d.start.x, y: d.start.y, points: [d.start, p] })
@@ -301,6 +324,49 @@ function MapCanvas({ lineup, canEdit, profile }) {
   }
 
   const cancelDraft = () => { draftRef.current = null; setDraft(null) }
+
+  // drag an existing marker to move it
+  const startMove = (m) => (e) => {
+    e.stopPropagation()
+    if (!canEdit || e.button !== 0) return
+    const el = mapRef.current
+    if (!el) return
+    setSelected(m)
+    moveRef.current = { mark: m, orig: m, startPtr: posFromEvent(e, el), dx: 0, dy: 0, moved: false }
+    const onMove = (ev) => {
+      const mv = moveRef.current
+      if (!mv) return
+      const p = posFromEvent(ev, el)
+      const dx = p.x - mv.startPtr.x
+      const dy = p.y - mv.startPtr.y
+      if (!mv.moved && Math.hypot(dx, dy) < 0.5) return
+      mv.moved = true
+      mv.dx = dx
+      mv.dy = dy
+      setMarks((prev) => prev.map((x) => (x.id === mv.mark.id ? shiftMark(mv.orig, dx, dy) : x)))
+    }
+    const onEnd = () => {
+      const mv = moveRef.current
+      if (!mv) return
+      moveRef.current = null
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onEnd)
+      window.removeEventListener('pointercancel', onEnd)
+      if (!mv.moved) return
+      const updated = shiftMark(mv.orig, mv.dx, mv.dy)
+      const patch = { x: updated.x, y: updated.y }
+      if (Array.isArray(updated.points)) patch.points = updated.points
+      supabase.from('coach_marks').update(patch).eq('id', mv.mark.id).then(({ error }) => {
+        if (error) {
+          setMarks((prev) => prev.map((x) => (x.id === mv.mark.id ? mv.orig : x)))
+          setErr(error.message)
+        }
+      })
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onEnd)
+    window.addEventListener('pointercancel', onEnd)
+  }
 
   const deleteMark = async (id) => {
     if (!canEdit) return
@@ -336,15 +402,15 @@ function MapCanvas({ lineup, canEdit, profile }) {
 
   const hint = !canEdit
     ? 'Log in as a team member to add markers'
-    : tool === 'zone'
-      ? 'Click the center, drag out to set the circle size'
-      : tool === 'flight'
-        ? 'Drag from the flight start to the flight end'
-        : tool === 'pencil'
-          ? 'Press and drag to draw on the map'
-          : 'Click on the map to place a marker'
-
-  const selectShape = (m) => (e) => { e.stopPropagation(); if (canEdit) setSelected(m) }
+    : tool === 'drop'
+      ? 'Drop: click for a circle, drag to set the size. Add more drops for a split drop'
+      : tool === 'zone'
+        ? 'Click the center, drag out to set the circle size'
+        : tool === 'flight'
+          ? 'Drag from the flight start to the flight end'
+          : tool === 'pencil'
+            ? 'Press and drag to draw on the map'
+            : 'Click on the map to place a marker'
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
@@ -372,6 +438,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
         </div>
 
         <div
+          ref={mapRef}
           className={`relative select-none overflow-hidden rounded-xl border border-ink-600 bg-ink-850 ${canEdit ? 'cursor-crosshair' : ''}`}
           style={{ touchAction: canEdit ? 'none' : undefined }}
           onPointerDown={handlePointerDown}
@@ -399,6 +466,27 @@ function MapCanvas({ lineup, canEdit, profile }) {
               )
             ))}
 
+            {/* drop zones (circles, split drops allowed) */}
+            {mapMarks.filter((m) => m.type === 'drop').map((m) => {
+              const color = teamColor(m.team, ourTeam)
+              const sel = selected?.id === m.id
+              return (
+                <circle
+                  key={m.id}
+                  cx={m.x}
+                  cy={m.y}
+                  r={markRadius(m)}
+                  fill={color}
+                  fillOpacity={sel ? 0.3 : 0.2}
+                  stroke={sel ? '#ffffff' : color}
+                  strokeWidth={sel ? 3 : 2}
+                  vectorEffect="non-scaling-stroke"
+                  style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
+                  onPointerDown={startMove(m)}
+                />
+              )
+            })}
+
             {/* zone circles */}
             {mapMarks.filter((m) => m.type === 'zone').map((m) => {
               const color = teamColor(m.team, ourTeam)
@@ -408,15 +496,15 @@ function MapCanvas({ lineup, canEdit, profile }) {
                   key={m.id}
                   cx={m.x}
                   cy={m.y}
-                  r={m.radius || 10}
+                  r={markRadius(m)}
                   fill={color}
                   fillOpacity={sel ? 0.28 : 0.16}
                   stroke={sel ? '#ffffff' : color}
                   strokeWidth={sel ? 3 : 2}
                   strokeDasharray="3 2"
                   vectorEffect="non-scaling-stroke"
-                  style={{ pointerEvents: 'auto', cursor: 'pointer' }}
-                  onPointerDown={selectShape(m)}
+                  style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
+                  onPointerDown={startMove(m)}
                 />
               )
             })}
@@ -428,7 +516,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
               const color = teamColor(m.team, ourTeam)
               const sel = selected?.id === m.id
               return (
-                <g key={m.id} style={{ pointerEvents: 'auto', cursor: 'pointer' }} onPointerDown={selectShape(m)}>
+                <g key={m.id} style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }} onPointerDown={startMove(m)}>
                   <polyline
                     points={pointsStr(pts)}
                     fill="none"
@@ -460,23 +548,23 @@ function MapCanvas({ lineup, canEdit, profile }) {
                   strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
                   opacity="0.95"
-                  style={{ pointerEvents: 'auto', cursor: 'pointer' }}
-                  onPointerDown={selectShape(m)}
+                  style={{ pointerEvents: 'auto', cursor: canEdit ? 'move' : 'pointer' }}
+                  onPointerDown={startMove(m)}
                 />
               )
             })}
 
             {/* live preview while dragging */}
-            {draft?.tool === 'zone' && (
+            {(draft?.tool === 'zone' || draft?.tool === 'drop') && (
               <circle
                 cx={draft.start.x}
                 cy={draft.start.y}
-                r={zoneRadius(draft)}
+                r={dragRadius(draft.tool, draft)}
                 fill={teamColor(activeTeam, ourTeam)}
                 fillOpacity="0.18"
                 stroke={teamColor(activeTeam, ourTeam)}
                 strokeWidth="2"
-                strokeDasharray="3 2"
+                strokeDasharray={draft.tool === 'zone' ? '3 2' : undefined}
                 vectorEffect="non-scaling-stroke"
                 style={{ pointerEvents: 'none' }}
               />
@@ -510,23 +598,23 @@ function MapCanvas({ lineup, canEdit, profile }) {
             )}
           </svg>
 
-          {/* drop + rotation markers */}
+          {/* drop labels (D1, D2 … for split drops) + rotation markers */}
           {mapMarks.filter((m) => m.type === 'drop' || m.type === 'rotation').map((m) => {
             const color = teamColor(m.team, ourTeam)
             const t = MAP_TOOLS.find((x) => x.key === m.type) || MAP_TOOLS[0]
             const n = m.type === 'rotation'
               ? (rotationByTeam[m.team || ourTeam] || []).findIndex((r) => r.id === m.id) + 1
-              : null
-            const label = n ? n : t.code
+              : (dropByTeam[m.team || ourTeam] || []).indexOf(m.id) + 1
+            const label = m.type === 'drop' ? `D${n || 1}` : (n || t.code)
             return (
               <button
                 key={m.id}
                 type="button"
-                onPointerDown={(e) => { e.stopPropagation(); if (canEdit) setSelected(m) }}
+                onPointerDown={startMove(m)}
                 title={`${t.label}${m.team ? ` · ${m.team}` : ''}${m.author ? ` (by ${m.author})` : ''}`}
                 className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-[9px] font-bold shadow-lg transition ${
                   selected?.id === m.id ? 'z-10 scale-125 border-white' : 'border-white/80'
-                }`}
+                } ${canEdit ? 'cursor-move' : ''}`}
                 style={{ left: `${m.x}%`, top: `${m.y}%`, background: color, color: '#fff' }}
               >
                 {label}
@@ -590,7 +678,7 @@ function MapCanvas({ lineup, canEdit, profile }) {
             ))}
           </div>
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-            Zone circle: click and drag out. Pencil: drag to draw. Flight path: drag from start to end.
+            Drop: click for a circle, drag to set the size. Add more drops for a split drop. Zone: drag to set the circle. Pencil: drag to draw. Flight path: drag from start to end. Drag any marker to move it.
           </p>
           {canEdit && (
             <div className="mt-3 flex gap-2">
@@ -612,9 +700,10 @@ function MapCanvas({ lineup, canEdit, profile }) {
               <div>Team: <span className="font-semibold text-white">{selectedMark.team || ourTeam}</span></div>
               {selectedMark.author && <div>Added by: <span className="font-semibold text-white">{selectedMark.author}</span></div>}
               <div>Map: <span className="font-semibold text-white">{map.name}</span></div>
-              {selectedMark.type === 'zone' && (
-                <div>Radius: <span className="font-semibold text-white">{Math.round(selectedMark.radius || 10)}%</span></div>
+              {(selectedMark.type === 'zone' || selectedMark.type === 'drop') && (
+                <div>Radius: <span className="font-semibold text-white">{Math.round(markRadius(selectedMark))}%</span></div>
               )}
+              {canEdit && <div>Tip: drag the marker on the map to move it.</div>}
             </div>
             {canEdit && (
               <button className="btn-ghost btn-sm mt-2 w-full text-red-300" onClick={() => deleteMark(selectedMark.id)}>
