@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import {
-  Swords, Crosshair, Trophy, Wallet, PiggyBank, TrendingUp, TrendingDown, PieChart as PieIcon, CalendarCheck, Users, Dumbbell, Receipt, Banknote, Activity, CheckCircle2, Quote, LineChart,
+  Swords, Crosshair, Trophy, Wallet, PiggyBank, TrendingUp, TrendingDown, PieChart as PieIcon, CalendarCheck, Users, Dumbbell, Receipt, Banknote, Activity, CheckCircle2, Quote, LineChart, Sparkles,
 } from 'lucide-react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList, AreaChart, Area } from 'recharts'
 import { supabase } from '../lib/supabase'
@@ -14,6 +14,7 @@ import { Donut, Legend, Ring } from '../components/charts'
 import { Icon } from '../lib/icons'
 import UpcomingMatches from '../components/UpcomingMatches'
 import AchievementBanner from '../components/AchievementBanner'
+import CoachingModal from '../components/CoachingModal'
 
 const PRESETS = [
   { key: '7', label: 'Last 7 days' },
@@ -96,6 +97,7 @@ export default function Dashboard() {
   const data = useDashboardData(role, financeAllowed, lineup, activeLineups.length <= 1)
   const [preset, setPreset] = useState('30')
   const [actions, setActions] = useState([])
+  const [coachingOpen, setCoachingOpen] = useState(false)
 
   useEffect(() => {
     if (!isMember) { setActions([]); return }
@@ -209,10 +211,15 @@ export default function Dashboard() {
           <h1 className="font-display text-3xl font-bold text-white">{lineup ? `${lineup.name} — Dashboard` : 'Dashboard'}</h1>
           <p className="text-sm text-slate-400">{settings.dashboard_subtitle}</p>
         </div>
-        <select className="input !w-auto" value={preset} onChange={(e) => setPreset(e.target.value)}>
-          {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="btn-primary" onClick={() => setCoachingOpen(true)}><Sparkles size={16} /> AI Coaching Assistance</button>
+          <select className="input !w-auto" value={preset} onChange={(e) => setPreset(e.target.value)}>
+            {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
+        </div>
       </div>
+
+      {coachingOpen && <CoachingModal lineup={lineup} onClose={() => setCoachingOpen(false)} />}
 
       {lineup?.poster && (
         <div className="mb-5 max-w-[320px]">
