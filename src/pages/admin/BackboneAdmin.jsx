@@ -13,7 +13,7 @@ export default function BackboneAdmin() {
   const rows = data || []
 
   const remove = async (p) => {
-    if (!window.confirm(`Remove "${p.name}" from the backbone?`)) return
+    if (!window.confirm(`Remove "${p.name}" from the organization members?`)) return
     await supabase.from('backbone').delete().eq('id', p.id)
     reload()
   }
@@ -22,7 +22,7 @@ export default function BackboneAdmin() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-slate-400">
-          The "Backbone" members shown on the home page. Everyone, including guests, can see them. You can add up to {MAX} people.
+          The "Organization Members" shown on the home page. Everyone, including guests, can see them. You can add up to {MAX} people.
         </p>
         {rows.length < MAX ? (
           <button className="btn-primary" onClick={() => setEditing({})}><Plus size={16} /> Add member</button>
@@ -48,7 +48,7 @@ export default function BackboneAdmin() {
                 <button className="btn-ghost btn-sm text-red-300" onClick={() => remove(p)}><Trash2 size={13} /></button>
               </li>
             ))}
-            {!rows.length && <li className="py-6 text-center text-slate-500">No backbone members yet — add up to {MAX}.</li>}
+            {!rows.length && <li className="py-6 text-center text-slate-500">No organization members yet — add up to {MAX}.</li>}
           </ul>
         )}
       </Card>
@@ -72,7 +72,7 @@ function Form({ row, count, onClose, onSaved }) {
 
   const save = async (e) => {
     e.preventDefault()
-    if (!row.id && count >= MAX) { setErr(`Only ${MAX} backbone members are allowed.`); return }
+    if (!row.id && count >= MAX) { setErr(`Only ${MAX} organization members are allowed.`); return }
     setBusy(true); setErr('')
     const payload = {
       name: f.name.trim(),
@@ -88,7 +88,7 @@ function Form({ row, count, onClose, onSaved }) {
   }
 
   return (
-    <Modal title={row.id ? 'Edit backbone member' : 'Add backbone member'} onClose={onClose}>
+    <Modal title={row.id ? 'Edit organization member' : 'Add organization member'} onClose={onClose}>
       <form onSubmit={save} className="space-y-3">
         <Field label="Name"><input className="input" required value={f.name} onChange={set('name')} placeholder="Full name or IGN" /></Field>
         <Field label="Title / Position"><input className="input" value={f.role_title || ''} onChange={set('role_title')} placeholder="Founder, CEO, Manager, Coach" /></Field>
