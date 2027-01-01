@@ -27,21 +27,26 @@ export function VideoAnalysis({ canAnalyze }) {
   const [report, setReport] = useState(null)
   const [err, setErr] = useState('')
   const videoRef = useRef(null)
+  const runRef = useRef(0)
 
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
 
   const run = async (objectUrl) => {
+    const id = ++runRef.current
     setStatus('frames'); setErr(''); setReport(null); setProgress({ done: 0, total: 0 })
     try {
       const res = await analyzeClip(objectUrl, {
         onFrame: (done, total) => {
+          if (runRef.current !== id) return
           setProgress({ done, total })
           if (done >= total) setStatus('ai')
         },
       })
+      if (runRef.current !== id) return
       setReport(res)
       setStatus('done')
     } catch (e) {
+      if (runRef.current !== id) return
       setErr(e?.message || 'The analysis failed.')
       setStatus('error')
     }
@@ -50,10 +55,16 @@ export function VideoAnalysis({ canAnalyze }) {
   const pick = (e) => {
     const f = e.target.files?.[0]
     if (!f) return
+    // stop any earlier analysis of the old clip
+    runRef.current += 1
     if (url) URL.revokeObjectURL(url)
     const u = URL.createObjectURL(f)
     setUrl(u)
     setFileName(f.name)
+    setReport(null)
+    setErr('')
+    setStatus('idle')
+    setProgress({ done: 0, total: 0 })
     e.target.value = ''
     if (canAnalyze) run(u)
   }
@@ -78,7 +89,7 @@ export function VideoAnalysis({ canAnalyze }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <label className={`btn-primary cursor-pointer ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+        <label className={`btn-primary cursor-pointer ${busy ? 'opacity-70' : ''}`}>
           <Upload size={15} /> {url ? 'Change clip' : 'Upload clip'}
           <input type="file" accept="video/*" className="hidden" onChange={pick} />
         </label>

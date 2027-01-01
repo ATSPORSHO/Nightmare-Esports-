@@ -2,6 +2,8 @@ import { supabase } from './supabase'
 
 const MAX_FRAMES = 12
 const MAX_WIDTH = 640
+const OPEN_TIMEOUT = 15000
+const SEEK_TIMEOUT = 10000
 
 function openVideo(url) {
   return new Promise((resolve, reject) => {
@@ -9,23 +11,57 @@ function openVideo(url) {
     v.muted = true
     v.playsInline = true
     v.preload = 'auto'
+    let done = false
+    const timer = setTimeout(() => {
+      if (done) return
+      done = true
+      reject(new Error('This clip could not be opened. Try an MP4 file.'))
+    }, OPEN_TIMEOUT)
+    v.onloadedmetadata = () => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      resolve(v)
+    }
+    v.onerror = () => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      reject(new Error('This clip could not be opened. Try an MP4 file.'))
+    }
     v.src = url
-    v.onloadedmetadata = () => resolve(v)
-    v.onerror = () => reject(new Error('This clip could not be opened. Try an MP4 file.'))
+    try { v.load() } catch { /* ignore */ }
+  })
+}
+
+// Wait until the browser has painted the frame for the current seek position.
+function nextFrame(video) {
+  return new Promise((resolve) => {
+    let done = false
+    const finish = () => { if (done) return; done = true; resolve() }
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      try { video.requestVideoFrameCallback(finish) } catch { /* ignore */ }
+    }
+    requestAnimationFrame(() => requestAnimationFrame(finish))
+    setTimeout(finish, 250)
   })
 }
 
 function seek(video, t) {
   return new Promise((resolve, reject) => {
-    const done = () => { cleanup(); resolve() }
-    const fail = () => { cleanup(); reject(new Error('Could not read this clip.')) }
+    if (Math.abs(video.currentTime - t) < 0.02 && video.readyState >= 2) { resolve(); return }
+    let done = false
     const cleanup = () => {
-      video.removeEventListener('seeked', done)
-      video.removeEventListener('error', fail)
+      clearTimeout(timer)
+      video.removeEventListener('seeked', ok)
+      video.removeEventListener('error', bad)
     }
-    video.addEventListener('seeked', done)
-    video.addEventListener('error', fail)
-    video.currentTime = t
+    const ok = () => { if (done) return; done = true; cleanup(); resolve() }
+    const bad = () => { if (done) return; done = true; cleanup(); reject(new Error('Could not read this clip.')) }
+    const timer = setTimeout(bad, SEEK_TIMEOUT)
+    video.addEventListener('seeked', ok)
+    video.addEventListener('error', bad)
+    try { video.currentTime = t } catch { bad() }
   })
 }
 
@@ -47,8 +83,9 @@ export async function extractFrames(url, onFrame) {
   const video = await openVideo(url)
   try {
     const duration = await durationOf(video)
+    if (!video.videoWidth) throw new Error('This file has no video picture. Try an MP4 clip.')
     const count = Math.min(MAX_FRAMES, Math.max(4, Math.ceil(duration / 5)))
-    const w = Math.min(MAX_WIDTH, video.videoWidth || MAX_WIDTH)
+    const w = Math.min(MAX_WIDTH, video.videoWidth)
     const h = Math.max(1, Math.round((w * (video.videoHeight || 360)) / (video.videoWidth || 640)))
     const canvas = document.createElement('canvas')
     canvas.width = w
@@ -58,7 +95,8 @@ export async function extractFrames(url, onFrame) {
     const frames = []
     for (let i = 0; i < count; i++) {
       const t = (duration * (i + 0.5)) / count
-      await seek(video, Math.min(duration - 0.05, Math.max(0, t)))
+      await seek(video, Math.min(Math.max(duration - 0.05, 0), Math.max(0, t)))
+      await nextFrame(video)
       ctx.drawImage(video, 0, 0, w, h)
       const dataUrl = canvas.toDataURL('image/jpeg', 0.72)
       frames.push({ t, image: dataUrl.split(',')[1] || '' })
@@ -66,7 +104,7 @@ export async function extractFrames(url, onFrame) {
     }
     return { frames: frames.filter((f) => f.image), duration }
   } finally {
-    try { video.removeAttribute('src'); video.load() } catch { /* ignore */ }
+    try { video.pause(); video.removeAttribute('src'); video.load() } catch { /* ignore */ }
   }
 }
 
