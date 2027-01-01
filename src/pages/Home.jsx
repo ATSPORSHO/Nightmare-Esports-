@@ -154,15 +154,15 @@ export default function Home() {
         <SocialLinks settings={settings} className="mt-5 flex-wrap sm:absolute sm:bottom-5 sm:right-6 sm:mt-0" />
       </section>
 
-      {/* ---------- backbone of the organization (visible to everyone, including guests) ---------- */}
+      {/* ---------- organization members (visible to everyone, including guests) ---------- */}
       {(d.backbone.length > 0 || isAdmin) && (
         <section className="card border-red-900/50">
-          <SectionTitle action={isAdmin && <Link to="/admin?tab=backbone" className="btn-ghost btn-sm"><Settings size={13} /> Manage backbone</Link>}>
-            Backbone of {orgName}
+          <SectionTitle action={isAdmin && <Link to="/admin?tab=backbone" className="btn-ghost btn-sm"><Settings size={13} /> Manage organization members</Link>}>
+            Organization Members
           </SectionTitle>
           {!d.backbone.length ? (
             <div className="py-6 text-center text-sm text-slate-400">
-              No backbone members yet. Add up to 4 in Admin Panel → Backbone.
+              No organization members yet. Add up to 4 in Admin Panel → Organization Members.
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
