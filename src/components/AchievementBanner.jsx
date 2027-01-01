@@ -3,8 +3,12 @@
  * Player placement follows the reference poster: one big cutout at the top
  * center, two at the sides, one in front in the middle, two at the bottom.
  */
+
+import { useRef } from 'react'
 import LineupPoster from './LineupPoster'
 import { BANNER_THEMES } from './posterThemes'
+import PosterDownloadButton from './PosterDownloadButton'
+import { posterFileName } from '../lib/posterPng'
 
 export { BANNER_THEMES }
 
@@ -40,13 +44,16 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
   const note = banner?.note || ''
   const logo = banner?.logo_url || null
   const players = BANNER_SLOTS.map((_, i) => banner?.players?.[i]).map((p) => (p?.photo_url ? p : null))
+  const posterRef = useRef(null)
 
   // one line only: the size follows the text length so the headline always fits
   const tSize = Math.min(10, 84 / Math.max(6, title.length * 0.84))
 
   return (
+    <div className={`relative ${className}`}>
     <div
-      className={`relative isolate overflow-hidden rounded-2xl border border-red-900/50 shadow-[0_0_40px_-18px_rgba(0,0,0,.9)] ${className}`}
+      ref={posterRef}
+      className="relative isolate overflow-hidden rounded-2xl border border-red-900/50 shadow-[0_0_40px_-18px_rgba(0,0,0,.9)]"
       style={{
         aspectRatio: '3 / 4',
         containerType: 'inline-size',
@@ -215,6 +222,8 @@ export default function AchievementBanner({ banner, event, orgName = 'Nightmare 
           <img src={logo} alt="" style={{ height: '9cqw', width: '15cqw', objectFit: 'contain', filter: 'drop-shadow(0 1cqw 1.4cqw rgba(0,0,0,.7))' }} />
         )}
       </div>
+    </div>
+    <PosterDownloadButton targetRef={posterRef} filename={posterFileName(`${title || 'achievement'} poster`, 'achievement-poster')} />
     </div>
   )
 }

@@ -1,4 +1,7 @@
+import { useRef } from 'react'
 import { BANNER_THEMES } from './posterThemes'
+import PosterDownloadButton from './PosterDownloadButton'
+import { posterFileName } from '../lib/posterPng'
 
 /**
  * Lineup poster (3:4) — "starting lineup" style like the reference:
@@ -14,14 +17,17 @@ export default function LineupPoster({ banner, orgName = 'Nightmare Esports', or
   const achievement = String(banner?.achievement || '').toUpperCase()
   const note = banner?.note || ''
   const logo = banner?.logo_url || null
+  const posterRef = useRef(null)
 
   // one line only: size follows the text length so it always fits
   const tSize = Math.min(12, 86 / Math.max(6, title.length * 0.82))
   const baseNameSize = rows.length > 4 ? 4.6 : rows.length > 3 ? 5.4 : 6
 
   return (
+    <div className={`relative ${className}`}>
     <div
-      className={`relative isolate overflow-hidden rounded-2xl border border-red-900/50 shadow-[0_0_40px_-18px_rgba(0,0,0,.9)] ${className}`}
+      ref={posterRef}
+      className="relative isolate overflow-hidden rounded-2xl border border-red-900/50 shadow-[0_0_40px_-18px_rgba(0,0,0,.9)]"
       style={{
         aspectRatio: '3 / 4',
         containerType: 'inline-size',
@@ -190,6 +196,8 @@ export default function LineupPoster({ banner, orgName = 'Nightmare Esports', or
         </div>
         {logo && <img src={logo} alt="" style={{ height: '7.5cqw', width: '13cqw', objectFit: 'contain', filter: 'drop-shadow(0 1cqw 1.4cqw rgba(0,0,0,.7))' }} />}
       </div>
+    </div>
+    <PosterDownloadButton targetRef={posterRef} filename={posterFileName(`${title} lineup poster`, 'lineup-poster')} />
     </div>
   )
 }
