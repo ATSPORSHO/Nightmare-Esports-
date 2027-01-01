@@ -6,6 +6,7 @@ import { SettingsProvider, useSettings } from './context/SettingsContext'
 import { configured } from './lib/supabase'
 import Layout from './components/Layout'
 import Dashboard from './pages/Dashboard'
+import Coaching from './pages/Coaching'
 import Home from './pages/Home'
 import TournamentView from './pages/TournamentView'
 import TournamentReport from './pages/TournamentReport'
@@ -76,6 +77,7 @@ export default function App() {
               <Route path="tournament/:id" element={<TournamentView />} />
               <Route path="tournament/:id/report" element={<Guard roles={['admin']}><TournamentReport /></Guard>} />
               <Route path="lineup/:slug" element={<Dashboard />} />
+              <Route path="lineup/:slug/coaching" element={<Coaching />} />
               <Route path="dashboard" element={<Navigate to="/" replace />} />
               <Route path="players" element={<Guard roles={['admin', 'management', 'player']}><Players /></Guard>} />
               <Route path="matches" element={<Guard roles={['admin', 'management', 'player']}><Matches /></Guard>} />
