@@ -14,7 +14,6 @@ import { Donut, Legend, Ring } from '../components/charts'
 import { Icon } from '../lib/icons'
 import UpcomingMatches from '../components/UpcomingMatches'
 import AchievementBanner from '../components/AchievementBanner'
-import CoachingModal from '../components/CoachingModal'
 
 const PRESETS = [
   { key: '7', label: 'Last 7 days' },
@@ -97,7 +96,6 @@ export default function Dashboard() {
   const data = useDashboardData(role, financeAllowed, lineup, activeLineups.length <= 1)
   const [preset, setPreset] = useState('30')
   const [actions, setActions] = useState([])
-  const [coachingOpen, setCoachingOpen] = useState(false)
 
   useEffect(() => {
     if (!isMember) { setActions([]); return }
@@ -212,14 +210,12 @@ export default function Dashboard() {
           <p className="text-sm text-slate-400">{settings.dashboard_subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button className="btn-primary" onClick={() => setCoachingOpen(true)}><Sparkles size={16} /> AI Coaching Assistance</button>
+          <Link className="btn-primary" to={`/lineup/${lineup?.slug || slug}/coaching`}><Sparkles size={16} /> AI Coaching Assistance</Link>
           <select className="input !w-auto" value={preset} onChange={(e) => setPreset(e.target.value)}>
             {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </select>
         </div>
       </div>
-
-      {coachingOpen && <CoachingModal lineup={lineup} onClose={() => setCoachingOpen(false)} />}
 
       {lineup?.poster && (
         <div className="mb-5 max-w-[320px]">
