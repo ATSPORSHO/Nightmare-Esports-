@@ -19,6 +19,12 @@ const SEVERITY = {
   low: { label: 'Small', cls: 'border-slate-500/40 bg-slate-500/15 text-slate-300' },
 }
 
+const SOURCE = {
+  player: { label: 'Player', cls: 'border-sky-500/40 bg-sky-500/15 text-sky-200' },
+  teammate: { label: 'Teammate', cls: 'border-violet-500/40 bg-violet-500/15 text-violet-200' },
+  voice: { label: 'Voice chat', cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200' },
+}
+
 export function VideoAnalysis({ canAnalyze }) {
   const [url, setUrl] = useState('')
   const [fileName, setFileName] = useState('')
@@ -97,7 +103,7 @@ export function VideoAnalysis({ canAnalyze }) {
         {url && canAnalyze && !busy && (
           <button className="btn-ghost btn-sm" onClick={() => run(url)}><RefreshCw size={13} /> Analyze again</button>
         )}
-        <span className="ml-auto text-[11px] text-slate-500">The clip stays on your device. Only a few frames go to the AI.</span>
+        <span className="ml-auto text-[11px] text-slate-500">The clip stays on your device. Only a few frames and the clip's voice chat go to the AI.</span>
       </div>
 
       {!canAnalyze && (
@@ -112,7 +118,7 @@ export function VideoAnalysis({ canAnalyze }) {
           <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/20 text-accent"><Video size={26} /></div>
           <div className="font-display text-lg font-bold text-white">Upload a gameplay clip</div>
           <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-400">
-            The AI coach watches frames from your match, finds the mistakes, and tells you what to do at that moment.
+            The AI coach watches frames from your match and listens to the team voice chat. It finds the mistakes of the player, the teammates' movement and location, and the bad callouts, then tells you what to do at that moment.
           </p>
         </div>
       ) : (
@@ -148,6 +154,9 @@ export function VideoAnalysis({ canAnalyze }) {
                 <div className="card !p-4">
                   <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-white">
                     <Sparkles size={14} className="text-accent" /> Coach summary
+                    {report.audio_used && (
+                      <span className="ml-auto rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">Voice chat reviewed</span>
+                    )}
                   </div>
                   <p className="text-xs leading-relaxed text-slate-300">{report.summary}</p>
                 </div>
@@ -156,6 +165,7 @@ export function VideoAnalysis({ canAnalyze }) {
                   <div className="space-y-2">
                     {report.moments.map((m, i) => {
                       const sev = SEVERITY[m.severity] || SEVERITY.medium
+                      const src = SOURCE[m.source] || SOURCE.player
                       return (
                         <div key={i} className="rounded-xl border border-ink-700 bg-ink-850/60 p-3">
                           <div className="mb-1.5 flex flex-wrap items-center gap-2">
@@ -167,9 +177,15 @@ export function VideoAnalysis({ canAnalyze }) {
                               {fmtClock(m.time_seconds)}
                             </button>
                             <span className="flex-1 text-sm font-semibold text-white">{m.title}</span>
+                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${src.cls}`}>{src.label}</span>
                             <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${sev.cls}`}>{sev.label}</span>
                           </div>
                           <div className="space-y-1.5 text-xs leading-relaxed">
+                            {m.source === 'voice' && m.quote && (
+                              <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2 py-1.5 text-[11px] italic text-emerald-100">
+                                “{m.quote}”
+                              </div>
+                            )}
                             <div className="flex gap-1.5 text-slate-300">
                               <AlertTriangle size={13} className="mt-0.5 shrink-0 text-red-300" />
                               <span><span className="font-semibold text-red-200">Mistake:</span> {m.mistake}</span>
