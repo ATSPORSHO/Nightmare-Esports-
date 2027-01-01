@@ -1,0 +1,158 @@
+// Edge function: analyze-video
+// A coach reads gameplay frames from a PUBG Mobile / BGMI clip and explains
+// what went wrong and what should have been done at that moment.
+//
+// Deploy:  supabase functions deploy analyze-video
+// Secret:  GEMINI_API_KEY (already used by analyze-screenshot)
+// Optional: GEMINI_MODEL (default gemini-3.5-flash-lite)
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+
+const PROMPT = `You are a PUBG Mobile / BGMI esports coach reviewing a match clip.
+You get frames from one gameplay video in time order. Each frame has its timestamp in seconds.
+Find the real mistakes the player or team made and say what should have been done at that moment.
+
+Rules:
+- Use only what is visible in the frames. Never invent kills, players or locations you cannot see.
+- Look for: bad rotation timing, open-field movement, wrong positioning or cover, over-peeking,
+  pushing alone, slow looting, bad zone play, missed revive or heal timing, bad vehicle use,
+  risky bridge/compound holding, bad angle or high-ground use, low utility use.
+- If the frames do not show a clear mistake, say so in the summary and return fewer moments.
+- Each moment: time_seconds (the frame time where it happens), a short title, the mistake,
+  what to do instead (one clear action), and severity: low, medium or high.
+- Write simple English. Short sentences. No slang. Max 60 words per text field.
+- Return at most 8 moments, sorted by time_seconds.
+- summary: 2-3 sentences about the whole clip and the biggest lesson.`
+
+const SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    summary: { type: 'STRING' },
+    moments: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          time_seconds: { type: 'NUMBER' },
+          title: { type: 'STRING' },
+          mistake: { type: 'STRING' },
+          should_do: { type: 'STRING' },
+          severity: { type: 'STRING', enum: ['low', 'medium', 'high'] },
+        },
+        required: ['time_seconds', 'title', 'mistake', 'should_do', 'severity'],
+      },
+    },
+  },
+  required: ['summary', 'moments'],
+}
+
+const clean = (v: unknown, max = 400) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max)
+
+function parseJsonText(text: string) {
+  const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim()
+  try { return JSON.parse(cleaned) } catch { /* try harder below */ }
+  const start = cleaned.indexOf('{')
+  const end = cleaned.lastIndexOf('}')
+  if (start >= 0 && end > start) {
+    try { return JSON.parse(cleaned.slice(start, end + 1)) } catch { /* ignore */ }
+  }
+  return null
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+
+  const url = Deno.env.get('SUPABASE_URL')!
+  const anon = Deno.env.get('SUPABASE_ANON_KEY')!
+  const userClient = createClient(url, anon, {
+    global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+  })
+  const { data: { user } } = await userClient.auth.getUser()
+  if (!user) return json({ error: 'Log in as a team member to use AI video analysis.' }, 401)
+
+  const key = Deno.env.get('GEMINI_API_KEY')
+  if (!key) {
+    return json({
+      error: 'Video analysis is not set up yet. Add the GEMINI_API_KEY secret in Supabase.',
+      code: 'no_api_key',
+    }, 503)
+  }
+
+  let body: any
+  try { body = await req.json() } catch { return json({ error: 'Invalid JSON' }, 400) }
+
+  const duration = Number(body?.duration) || 0
+  const frames = (Array.isArray(body?.frames) ? body.frames : []).slice(0, 16)
+  if (!frames.length) return json({ error: 'No video frames were sent.' }, 400)
+
+  const parts: any[] = [{ text: PROMPT + (duration ? `\nClip length: ${duration.toFixed(1)} seconds.` : '') }]
+  for (const f of frames) {
+    const t = Number(f?.t) || 0
+    const base64 = String(f?.image || '').replace(/\s+/g, '')
+    if (!base64) continue
+    if (base64.length > 4_000_000) return json({ error: 'A frame is too large.' }, 413)
+    parts.push({ text: `Frame at ${t.toFixed(1)}s:` })
+    parts.push({ inline_data: { mime_type: 'image/jpeg', data: base64 } })
+  }
+  if (parts.length < 2) return json({ error: 'No usable frames were sent.' }, 400)
+
+  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite'
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`
+
+  let res: Response
+  try {
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+          responseSchema: SCHEMA,
+        },
+      }),
+    })
+  } catch (e) {
+    return json({ error: `Could not reach the video coach: ${e?.message || e}` }, 502)
+  }
+
+  const payload = await res.json().catch(() => null)
+  if (!res.ok) {
+    const msg = payload?.error?.message || `Video coach failed (${res.status})`
+    return json({ error: msg }, 502)
+  }
+
+  const text = (payload?.candidates?.[0]?.content?.parts || [])
+    .map((p: any) => p?.text || '')
+    .join('')
+  const parsed = parseJsonText(text)
+  if (!parsed) return json({ error: 'The video coach could not read this clip. Try a longer or clearer clip.' }, 422)
+
+  const max = duration > 0 ? duration : 1e9
+  const moments = (Array.isArray(parsed?.moments) ? parsed.moments : [])
+    .map((m: any) => ({
+      time_seconds: Math.max(0, Math.min(max, Number(m?.time_seconds) || 0)),
+      title: clean(m?.title, 80),
+      mistake: clean(m?.mistake, 400),
+      should_do: clean(m?.should_do, 400),
+      severity: ['low', 'medium', 'high'].includes(m?.severity) ? m.severity : 'medium',
+    }))
+    .filter((m: any) => m.title && m.mistake && m.should_do)
+    .sort((a: any, b: any) => a.time_seconds - b.time_seconds)
+    .slice(0, 8)
+
+  return json({
+    ok: true,
+    result: {
+      summary: clean(parsed?.summary, 600) || 'No clear mistake was found in these frames.',
+      moments,
+    },
+  })
+})
