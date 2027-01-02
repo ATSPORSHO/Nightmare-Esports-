@@ -7,6 +7,7 @@ import { useLineup } from '../context/LineupContext'
 import LineupSelect from './LineupSelect'
 import { MAPS } from '../lib/constants'
 import { Card, ErrorBox, Field, Modal, Spinner } from './ui'
+import MissingListCard from './MissingListCard'
 
 const fmtDate = (d) =>
   new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -81,7 +82,7 @@ export default function UpcomingMatches({ editable = false, limit = 5, bare = fa
     </>
   )
 
-  if (bare) return body
+  if (bare) return <>{body}<div className="mt-4"><MissingListCard editable={false} /></div></>
 
   return (
     <Card
