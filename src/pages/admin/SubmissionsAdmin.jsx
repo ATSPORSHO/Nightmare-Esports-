@@ -5,6 +5,7 @@ import { useData } from '../../lib/hooks'
 import { timeAgo } from '../../lib/format'
 import { missingMatches, missingText } from '../../lib/submissions'
 import { Card, Empty, ErrorBox, Spinner } from '../../components/ui'
+import MissingListCard from '../../components/MissingListCard'
 
 const KIND_LABEL = { pubg_screenshot: 'PUBG screenshot', training_screenshot: 'Training screenshot' }
 
@@ -42,6 +43,7 @@ export default function SubmissionsAdmin() {
 
   return (
     <div className="space-y-4">
+      <MissingListCard />
       <div className="flex flex-wrap gap-2">
         {[['all', 'All'], ['new', 'Not reviewed'], ['pubg_screenshot', 'PUBG screenshots'], ['training_screenshot', 'Training screenshots']].map(([k, l]) => (
           <button key={k} onClick={() => setFilter(k)} className={`btn btn-sm ${filter === k ? 'bg-accent text-white' : 'border border-ink-600 text-slate-300'}`}>{l}</button>
