@@ -3,6 +3,7 @@ import { CheckCheck, Trash2, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useData } from '../../lib/hooks'
 import { timeAgo } from '../../lib/format'
+import { missingMatches, missingText } from '../../lib/submissions'
 import { Card, Empty, ErrorBox, Spinner } from '../../components/ui'
 
 const KIND_LABEL = { pubg_screenshot: 'PUBG screenshot', training_screenshot: 'Training screenshot' }
@@ -49,7 +50,9 @@ export default function SubmissionsAdmin() {
       <ErrorBox>{error}</ErrorBox>
       {loading ? <Spinner /> : !rows.length ? <Card><Empty>No submissions yet.</Empty></Card> : (
         <div className="space-y-3">
-          {rows.map((s) => (
+          {rows.map((s) => {
+            const missing = missingMatches(s)
+            return (
             <Card key={s.id}>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-white">{s.profiles?.ign || s.profiles?.full_name || 'Player'}</span>
@@ -69,6 +72,13 @@ export default function SubmissionsAdmin() {
                   {s.total_matches ? <span>· {s.total_matches} match{s.total_matches === 1 ? '' : 'es'} total</span> : null}
                 </div>
               )}
+              {missing.length > 0 && (
+                <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+                  <span className="font-semibold">Missing screenshots:</span>
+                  <span>{missingText(s)}</span>
+                  <span className="text-xs text-red-300/80">· {Number(s.total_matches) - missing.length} of {s.total_matches} submitted</span>
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-6">
                 {s.file_paths.map((p) => (
                   <button key={p} onClick={() => urls[p] && setLightbox(urls[p])} className="aspect-square overflow-hidden rounded-lg border border-ink-600 bg-ink-950">
@@ -82,7 +92,7 @@ export default function SubmissionsAdmin() {
                   {s.extracted.images.map((img, i) => (
                     <div key={i} className="rounded-lg border border-ink-700 bg-ink-950/60 p-2">
                       <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-300">
-                        <span className="font-semibold text-white">Screenshot {i + 1}</span>
+                        <span className="font-semibold text-white">Match {Number(img.match_no) > 0 ? img.match_no : i + 1}</span>
                         {img.position ? <span className="badge-amber">#{img.position}{img.total_teams ? ` / ${img.total_teams}` : ''}</span> : null}
                         {img.total_kills != null ? <span className="badge-green">{img.total_kills} kills</span> : null}
                         {img.map && <span>· {img.map}</span>}
@@ -116,7 +126,8 @@ export default function SubmissionsAdmin() {
                 </div>
               )}
             </Card>
-          ))}
+            )
+          })}
         </div>
       )}
 
